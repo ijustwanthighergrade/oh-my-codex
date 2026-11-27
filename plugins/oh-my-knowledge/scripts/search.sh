@@ -36,7 +36,7 @@ if [ "$#" -lt 1 ]; then
   exit 2
 fi
 KB="$OMK_KNOWLEDGE_DIR"
-[ -f "$KB/SCHEMA.md" ] || { echo "search.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run /oh-my-knowledge:setup" >&2; exit 2; }
+[ -f "$KB/SCHEMA.md" ] || { echo "search.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run the oh-my-knowledge:setup skill" >&2; exit 2; }
 
 # Pattern list: each keyword plus its ASCII lower/upper variants, newline-separated.
 PATS=""

@@ -3,6 +3,9 @@ name: handoff
 description: Use at the end of a work session, before context runs out mid-project, when the automatic-handoff hook asks for it, or when the user says /handoff, "update memory", "更新 memory", "交接", or "下個 session 見". Updates only the progress section of this project's auto memory, then runs distill.
 ---
 
+<!-- oh-my-codex preamble -->
+> **Codex:** first read [../CODEX-NOTES.md](../CODEX-NOTES.md) once per session (`<scripts>`, bash on Windows, "auto memory", "CLAUDE.md", `commit.sh` exit 5).
+
 # Handoff — progress only, then distill
 
 The next session is a weak model with a small context: it reads `MEMORY.md` at start-up and must act from the status section alone. Handoff owns only that section; knowledge goes through distill. `<knowledge_dir>/SCHEMA.md` is the writing-rules authority (marker line).
@@ -12,10 +15,10 @@ The next session is a weak model with a small context: it reads `MEMORY.md` at s
 The current auto-memory dir is the one stated in this session's system prompt. If none is visible, run
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/search.sh" omk-project
+bash "<scripts>/search.sh" omk-project
 ```
 
-from the working directory. Exit 2 naming `knowledge_dir` or "knowledge base not found": tell the user to run `/oh-my-knowledge:setup` first and skip the knowledge-base part (the status section is still updated; distill is skipped). Otherwise use its `== auto memory: <dir>` line (`(none)` → ask the user where this project's auto memory is). Read the whole `MEMORY.md`. Note the marker line `- Knowledge base project: [[k:projects/<p>/index]] (omk-project)` exactly, if there is one.
+from the working directory. Exit 2 naming `knowledge_dir` or "knowledge base not found": tell the user to run `the oh-my-knowledge:setup skill` first and skip the knowledge-base part (the status section is still updated; distill is skipped). Otherwise use its `== auto memory: <dir>` line (`(none)` → ask the user where this project's auto memory is). Read the whole `MEMORY.md`. Note the marker line `- Knowledge base project: [[k:projects/<p>/index]] (omk-project)` exactly, if there is one.
 
 ## 2. Rewrite the status section only
 
@@ -52,8 +55,8 @@ Run `oh-my-knowledge:distill` (Skill tool) for this session's knowledge and the 
 So the automatic handoff does not ask again until usage grows by `auto_handoff_repeat` points, write the highest usage seen (marker `handoff-<sid>` or usage `ctx-<sid>`; valid = 1–3 digits, at most 100; `0` if neither) into `handoff-<sid>` (skipped without a session id):
 
 ```bash
-d="${OMC_STATE_DIR:-$HOME/.claude/oh-my-claude/state}"; sid='${CLAUDE_SESSION_ID}'
-case "$sid" in ''|*'{'*) echo "no session id; marker skipped" ;; *)
+d='<state dir>'; sid='<session id>'
+case "$sid" in ''|*'{'*|*'<'*) echo "no session id; marker skipped" ;; *)
   s="${sid//[^A-Za-z0-9_-]/_}"; best=0
   for f in "handoff-$s" "ctx-$s"; do
     v=""; IFS= read -r v 2>/dev/null < "$d/$f"; v="${v%$'\r'}"

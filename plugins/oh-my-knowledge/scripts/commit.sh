@@ -4,6 +4,8 @@
 # ~/…, C:\… or /c/… form). A move passes both the old and the new path.
 # Exit: 0 committed | 3 nothing to commit (callers treat as success) |
 #       4 lock still held after retries |
+#       5 (oh-my-codex) staged lines look like secrets: printed, nothing
+#         committed; OMK_SECRET_SCAN_CONFIRMED=1 commits after the user confirms |
 #       2 usage error, path outside the KB, a .git path, or no committable path |
 #       1 KB missing or not set up, git add could not read a path (e.g.
 #         "Filename too long" on Windows without core.longpaths) or any other
@@ -36,7 +38,7 @@ export GIT_LITERAL_PATHSPECS=1
 CI=0
 case "${OSTYPE:-}" in msys*|cygwin*) CI=1 ;; esac
 
-[ -f "$KB/SCHEMA.md" ] || { echo "commit.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run /oh-my-knowledge:setup" >&2; exit 1; }
+[ -f "$KB/SCHEMA.md" ] || { echo "commit.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run the oh-my-knowledge:setup skill" >&2; exit 1; }
 
 # Resolve a path (which may not exist) through its nearest existing ancestor.
 resolve_path() {
@@ -129,7 +131,17 @@ while :; do
     if LC_ALL=C LANGUAGE= git -C "$KB" diff --cached --quiet -- "${RELS[@]}" 2>>"$ERR"; then
       exit 3
     fi
-    LC_ALL=C LANGUAGE= git -C "$KB" commit -q -m "$MSG" -- "${RELS[@]}" >/dev/null 2>>"$ERR" || rc=$?
+    # oh-my-codex: refuse to commit what looks like a credential (decision D-020).
+    if [ "$OMK_SECRET_SCAN" = true ] && [ "${OMK_SECRET_SCAN_CONFIRMED:-}" != 1 ]; then
+      if ! hits="$(LC_ALL=C LANGUAGE= git -C "$KB" diff --cached -U0 --no-color -- "${RELS[@]}" 2>/dev/null | LC_ALL=C gawk -f "$HERE/lib/secrets.awk")"; then
+        LC_ALL=C LANGUAGE= git -C "$KB" reset -q -- "${RELS[@]}" >/dev/null 2>&1 || true
+        printf '%s\n' "$hits" >&2
+        echo "commit.sh: the lines above look like secrets; nothing committed. Remove them, or rerun with OMK_SECRET_SCAN_CONFIRMED=1 only after the user confirms they are safe to keep" >&2
+        exit 5
+      fi
+    fi
+    # oh-my-codex: a trailer tells which tool wrote the commit (the KB may be shared with Claude Code).
+    LC_ALL=C LANGUAGE= git -C "$KB" commit -q -m "$MSG" -m "Tool: Codex (oh-my-codex)" -- "${RELS[@]}" >/dev/null 2>>"$ERR" || rc=$?
   else
     rc=$?
   fi

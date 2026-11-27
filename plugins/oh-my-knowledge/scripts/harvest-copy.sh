@@ -51,7 +51,7 @@ omk_today
 
 [ "$#" -ge 1 ] || { echo "usage: harvest-copy.sh <auto-memory file>... | --dir-name <encoded dir>" >&2; exit 2; }
 KB="$OMK_KNOWLEDGE_DIR"
-[ -f "$KB/SCHEMA.md" ] || { echo "harvest-copy.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run /oh-my-knowledge:setup" >&2; exit 2; }
+[ -f "$KB/SCHEMA.md" ] || { echo "harvest-copy.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run the oh-my-knowledge:setup skill" >&2; exit 2; }
 
 # Validate every argument before copying anything.
 for a in "$@"; do

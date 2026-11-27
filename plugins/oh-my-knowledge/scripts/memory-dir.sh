@@ -1,7 +1,7 @@
 #!/bin/bash
 # memory-dir.sh [--create] [<cwd>]   (oh-my-knowledge: where this project's memory lives)
 # Prints the project-memory directory for the repository containing <cwd> (default:
-# the working directory): <OMA_HOME>/projects/<encoded repo root>/memory, where the
+# the working directory): <OMX_HOME>/projects/<encoded repo root>/memory, where the
 # encoding turns every character outside [A-Za-z0-9] into '-' (the same scheme
 # Claude Code uses). With --create the directory and an empty MEMORY.md are
 # created when missing. OMK_AUTO_MEMORY_DIR overrides the whole location.

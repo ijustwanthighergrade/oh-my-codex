@@ -135,3 +135,35 @@ omk_project_for_cwd() {
   printf '%s' "$_p"
   return 0
 }
+
+# --- oh-my-codex: where this project's memory lives (borrowed from oh-my-agy, MIT) ---
+# Codex has no per-project memory, so the path is computed rather than discovered.
+# _omk_memory_path_into <outvar> <cwd>: the project-memory directory path for the
+# repo containing <cwd>, whether or not it exists yet: OMK_AUTO_MEMORY_DIR when
+# set, else <glob parent>/<encoded repo root>/<glob suffix>. "" when the glob has
+# no '*'. Used to create the directory (handoff) and by the SessionStart hook.
+_omk_memory_path_into() {
+  local _cwd="${2:-.}" _glob _gpre _suf _root _nat _want _d
+  printf -v "$1" '%s' ""
+  if [ -n "${OMK_AUTO_MEMORY_DIR:-}" ]; then
+    _omk_resolve_into _d "$OMK_AUTO_MEMORY_DIR"
+    printf -v "$1" '%s' "$_d"; return 0
+  fi
+  _glob="${OMK_AUTO_MEMORY_GLOB:-}"
+  case "$_glob" in *'*'*) ;; *) return 0 ;; esac
+  _gpre="${_glob%%\**}"
+  _suf="${_glob#*\*}"
+  _suf="${_suf//\\//}"
+  _omk_resolve_into _gpre "$_gpre"
+  _root="$(omk_repo_root "$_cwd")"
+  _nat="$(omk_native_path "$_root")"
+  _want="$(omk_encode_name "$_nat")"
+  printf -v "$1" '%s' "$_gpre/$_want$_suf"
+}
+
+# omk_memory_dir_for_cwd <cwd>: see _omk_memory_path_into.
+omk_memory_dir_for_cwd() {
+  local _m
+  _omk_memory_path_into _m "${1:-.}"
+  printf '%s' "$_m"
+}

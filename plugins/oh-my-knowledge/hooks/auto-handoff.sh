@@ -6,6 +6,10 @@
 # grows by auto_handoff_repeat points past a marker that is at/above the
 # threshold (or by 5 points past a lower one, e.g. an early manual handoff).
 # Never breaks the session: any problem -> exit 0 silently. bash 3.2 compatible.
+# oh-my-codex: the usage file now comes from hooks/usage.sh (PostModelRequest),
+# not the statusline (decision D-009). Codex treats an empty or plain-text Stop
+# answer as invalid, so every silent exit prints {}.
+trap '[ -n "${_omk_said:-}" ] || printf "{}\n"' EXIT
 case "${BASH_SOURCE[0]}" in */*) HOOK_DIR="${BASH_SOURCE[0]%/*}" ;; *) HOOK_DIR=. ;; esac
 # shellcheck source=../scripts/lib/common.sh
 . "$HOOK_DIR/../scripts/lib/common.sh" 2>/dev/null || exit 0
@@ -60,6 +64,7 @@ fi
 # Marker first, then block: if the marker cannot be written, stay silent so we
 # never block without a marker.
 printf '%s\n' "$pct" 2>/dev/null > "$marker" || exit 0
-"$OMK_JQ" -cn --arg r "Context is at ${pct}%. Run oh-my-knowledge:handoff now, then tell the user they can /clear or /compact." \
-  '{decision:"block",reason:$r}' 2>/dev/null
+_omk_said=1
+"$OMK_JQ" -cn --arg r "Context is at ${pct}%. Run the oh-my-knowledge:handoff skill now, then tell the user they can /compact or start a new session." \
+  '{decision:"block",reason:$r}' 2>/dev/null || _omk_said=""
 exit 0
