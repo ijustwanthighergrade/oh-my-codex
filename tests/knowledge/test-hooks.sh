@@ -8,7 +8,7 @@ REPO_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
 . "$REPO_ROOT/tests/test-helpers.sh"
 
 HOOKS="$REPO_ROOT/plugins/oh-my-knowledge/hooks"
-STATUSLINE="$REPO_ROOT/plugins/oh-my-status/statusline.sh"
+# (oh-my-codex: no bash statusline; see the note near the end)
 
 for v in $(compgen -e | grep -E '^(OMK_|CLAUDE_PLUGIN_OPTION_|CLAUDE_CONFIG_DIR$)'); do unset "$v"; done
 T="$(mktemp -d)"
@@ -31,20 +31,58 @@ empty() { # <file> <msg>
   if [ -s "$1" ]; then printf '    FAIL: %s (expected silence)\n      got: %q\n' "$2" "$(cat "$1")" >&2; TEST_FAILED=1; fi
 }
 
+# --- oh-my-codex ports (docs/testing.md) ------------------------------------
+# optenv: like env, but each CLAUDE_PLUGIN_OPTION_<KEY>=value becomes a line of a
+# fresh knowledge.conf (Codex reads settings from that file, D-015).
+OPTCONF="$T/opt.conf"
+optenv() {
+  local a pre=() rest=() in_cmd=0
+  : > "$OPTCONF"
+  for a in "$@"; do
+    if [ "$in_cmd" = 1 ]; then rest+=("$a"); continue; fi
+    case "$a" in
+      CLAUDE_PLUGIN_OPTION_*=*) printf '%s\n' "${a#CLAUDE_PLUGIN_OPTION_}" >> "$OPTCONF" ;;
+      *=*) pre+=("$a") ;;
+      *) in_cmd=1; rest+=("$a") ;;
+    esac
+  done
+  env "${pre[@]}" OMK_CONF="$OPTCONF" "${rest[@]}"
+}
+# upstream_view: keep only the upstream part of a SessionStart answer in $T/out.
+# session-start.sh appends the Codex additions after "\n\n[oh-my-codex] "; the
+# part before it must stay exactly what upstream prints, and these upstream
+# assertions keep checking that exactly. test-codex.sh covers the Codex part.
+upstream_view() {
+  [ -s "$T/out" ] || return 0
+  jq -c '.hookSpecificOutput.additionalContext |= (split("\n\n[oh-my-codex] ")[0])' "$T/out" > "$T/out.u" 2>/dev/null \
+    && mv -f "$T/out.u" "$T/out"
+}
+# stop_silence: Codex requires {} from a Stop hook that has nothing to say
+# (D-023), where upstream printed nothing; for the upstream "silent" assertions
+# {} counts as silence. test-codex.sh asserts the {} itself.
+stop_silence() { [ "$(tr -d '\r\n' < "$T/out")" = '{}' ] && : > "$T/out"; return 0; }
+
 # prompt_hook <prompt> [env assignments...] -> $T/out
 prompt_hook() {
   local p="$1"; shift
   MSYS2_ARG_CONV_EXCL='*' jq -n --arg p "$p" '{session_id:"s1",hook_event_name:"UserPromptSubmit",prompt:$p}' \
-    | env "$@" bash "$HOOKS/lookup-reminder.sh" >"$T/out" 2>"$T/err"
+    | optenv "$@" bash "$HOOKS/lookup-reminder.sh" >"$T/out" 2>"$T/err"
 }
 
-start_test "hooks.json valid, runs scripts via bash \${CLAUDE_PLUGIN_ROOT}"
+# oh-my-codex: Codex hooks.json, ${PLUGIN_ROOT}, a commandWindows per hook (D-008, D-016), two new events.
+start_test "hooks.json valid, runs scripts via bash \${PLUGIN_ROOT}, with a Windows command each"
 H="$HOOKS/hooks.json"
-if jq -e '.hooks.UserPromptSubmit and .hooks.Stop and .hooks.SessionStart' "$H" >/dev/null 2>&1; then :; else
+if jq -e '.hooks.UserPromptSubmit and .hooks.Stop and .hooks.SessionStart and .hooks.PostModelRequest and .hooks.PostCompact' "$H" >/dev/null 2>&1; then :; else
   printf '    FAIL: hooks.json missing/invalid\n' >&2; TEST_FAILED=1; fi
-contains "$H" 'bash \"${CLAUDE_PLUGIN_ROOT}/hooks/lookup-reminder.sh\"' "reminder command"
-contains "$H" 'bash \"${CLAUDE_PLUGIN_ROOT}/hooks/auto-handoff.sh\"' "handoff command"
-contains "$H" 'bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"' "session-start command"
+for ev_script in UserPromptSubmit:lookup-reminder.sh Stop:auto-handoff.sh SessionStart:session-start.sh PostModelRequest:usage.sh PostCompact:post-compact.sh; do
+  ev="${ev_script%%:*}"; sc="${ev_script#*:}"
+  assert_eq "bash \"\${PLUGIN_ROOT}/hooks/$sc\"" "$(jq -r --arg e "$ev" '.hooks[$e][0].hooks[0].command' "$H" | tr -d '\r')" "$ev command"
+  case "$(jq -r --arg e "$ev" '.hooks[$e][0].hooks[0].commandWindows' "$H" | tr -d '\r')" in
+    *"bin\\bash.exe"*"'\${PLUGIN_ROOT}/hooks/$sc'"*) ;;
+    *) printf '    FAIL: %s commandWindows does not start Git Bash on %s\n' "$ev" "$sc" >&2; TEST_FAILED=1 ;;
+  esac
+  bash -n "$HOOKS/$sc" || { printf '    FAIL: %s has a syntax error\n' "$sc" >&2; TEST_FAILED=1; }
+done
 end_test
 
 start_test "lookup-reminder fires on zh and en triggers"
@@ -84,7 +122,7 @@ end_test
 # --- auto-handoff ---------------------------------------------------------
 stop_hook() { # <json> [env...] -> $T/out, RC
   local j="$1"; shift
-  printf '%s' "$j" | env "$@" bash "$HOOKS/auto-handoff.sh" >"$T/out" 2>"$T/err"; RC=$?
+  printf '%s' "$j" | optenv "$@" bash "$HOOKS/auto-handoff.sh" >"$T/out" 2>"$T/err"; RC=$?; stop_silence
 }
 mkdir -p "$OMC_STATE_DIR"
 reset_state() { rm -f "$OMC_STATE_DIR"/ctx-* "$OMC_STATE_DIR"/handoff-*; }
@@ -217,7 +255,7 @@ end_test
 start_hook() { # <source> [env...] -> $T/out
   local s="$1"; shift
   printf '{"session_id":"sess-A","hook_event_name":"SessionStart","source":"%s"}' "$s" \
-    | env "$@" bash "$HOOKS/session-start.sh" >"$T/out" 2>"$T/err"; RC=$?
+    | optenv "$@" bash "$HOOKS/session-start.sh" >"$T/out" 2>"$T/err"; RC=$?; upstream_view
 }
 KB="$T/kbdir"; mkdir -p "$KB" "$HOME/knowledge"; : > "$KB/SCHEMA.md"
 # native form of an existing dir: C:/… on Windows (pwd -W), plain physical path elsewhere
@@ -252,10 +290,10 @@ printf '70\n' > "$OMC_STATE_DIR/handoff-sess-A"
 printf '80 200000\n' > "$OMC_STATE_DIR/ctx-sess-A"
 start_hook resume CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR="$KB"
 [ -f "$OMC_STATE_DIR/handoff-sess-A" ] && [ -f "$OMC_STATE_DIR/ctx-sess-A" ] || { printf '    FAIL: resume cleared marker/ctx\n' >&2; TEST_FAILED=1; }
-printf '{"hook_event_name":"SessionStart","source":"compact"}' | bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null
+printf '{"hook_event_name":"SessionStart","source":"compact"}' | bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null; upstream_view
 contains "$T/out" 'MEMORY.md' "compact without session_id still asks reread"
 [ -f "$OMC_STATE_DIR/handoff-sess-A" ] || { printf '    FAIL: compact without sid removed another marker\n' >&2; TEST_FAILED=1; }
-printf '{"session_id":"sess-A","hook_event_name":"SessionStart"}' | bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null
+printf '{"session_id":"sess-A","hook_event_name":"SessionStart"}' | bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null; upstream_view
 contains "$T/out" 'Knowledge base:' "payload without source"
 lacks "$T/out" 'MEMORY.md' "no reread without source"
 [ -f "$OMC_STATE_DIR/handoff-sess-A" ] || { printf '    FAIL: no-source payload cleared marker\n' >&2; TEST_FAILED=1; }
@@ -268,7 +306,7 @@ start_hook startup OMK_JQ=/nonexistent; empty "$T/out" "jq missing"
 end_test
 
 start_test "configuration error (relative knowledge_dir): SessionStart prints it; compact/clear still clear + reread; other hooks silent"
-ERRMSG='knowledge_dir must be an absolute path or start with ~/ (got: kb); run /oh-my-knowledge:setup'
+ERRMSG='knowledge_dir must be an absolute path or start with ~/ (got: kb); run the oh-my-knowledge:setup skill'
 for src in startup compact clear; do
   printf '70\n' > "$OMC_STATE_DIR/handoff-sess-A"; printf '80 200000\n' > "$OMC_STATE_DIR/ctx-sess-A"
   start_hook "$src" OMK_KNOWLEDGE_DIR=kb
@@ -299,7 +337,7 @@ end_test
 
 start_test "not set up (no SCHEMA.md): SessionStart prints the note; reminder and auto-handoff silent; each paired with a set-up KB"
 NOKB="$T/nokb"; mkdir -p "$NOKB"
-NOMSG="oh-my-knowledge: knowledge base not set up yet ($(native "$NOKB")) — run /oh-my-knowledge:setup."
+NOMSG="oh-my-knowledge: knowledge base not set up yet ($(native "$NOKB")) — run the oh-my-knowledge:setup skill."
 for src in startup compact clear; do
   printf '70\n' > "$OMC_STATE_DIR/handoff-sess-A"; printf '80 200000\n' > "$OMC_STATE_DIR/ctx-sess-A"
   start_hook "$src" OMK_KNOWLEDGE_DIR="$NOKB"
@@ -352,7 +390,7 @@ ao_hook() {
     printf '{"session_id":"sess-A","hook_event_name":"SessionStart","source":"%s"}' "$s"
   else
     MSYS2_ARG_CONV_EXCL='*' jq -nc --arg s "$s" --arg c "$c" '{session_id:"sess-A",hook_event_name:"SessionStart",source:$s,cwd:$c}'
-  fi | env CLAUDE_CONFIG_DIR="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" "$@" bash "$HOOKS/session-start.sh" >"$T/out" 2>"$T/err"; RC=$?
+  fi | optenv OMX_HOME="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" "$@" bash "$HOOKS/session-start.sh" >"$T/out" 2>"$T/err"; RC=$?; upstream_view
 }
 # Windows jq writes CRLF in text mode; the hook output itself is checked for a real CR separately.
 ao_msg() { jq -r '.hookSpecificOutput.additionalContext' "$T/out" 2>/dev/null | tr -d '\r'; }
@@ -372,9 +410,9 @@ jq -e '.hookSpecificOutput.hookEventName=="SessionStart"' "$T/out" >/dev/null 2>
 ao_expect "$(ao_msg)" "$AO_NOTE"$'\n\n'"$AO_HEAD"$'\n'"$AO_BODY" "startup message"
 ao_hook resume "$AO_W"
 ao_expect "$(ao_msg)" "$AO_NOTE"$'\n\n'"$AO_HEAD"$'\n'"$AO_BODY" "resume repeats the injection"
-(cd "$AO_W" && printf '{"session_id":"sess-A","source":"startup"}' | env CLAUDE_CONFIG_DIR="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null)
+(cd "$AO_W" && printf '{"session_id":"sess-A","source":"startup"}' | env OMX_HOME="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null); upstream_view
 ao_expect "$(ao_msg)" "$AO_NOTE"$'\n\n'"$AO_HEAD"$'\n'"$AO_BODY" "no cwd field falls back to \$PWD"
-(cd "$AO_W" && printf '{"session_id":"sess-A","source":"startup","cwd":""}' | env CLAUDE_CONFIG_DIR="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null)
+(cd "$AO_W" && printf '{"session_id":"sess-A","source":"startup","cwd":""}' | env OMX_HOME="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null); upstream_view
 ao_expect "$(ao_msg)" "$AO_NOTE"$'\n\n'"$AO_HEAD"$'\n'"$AO_BODY" "empty cwd falls back to \$PWD"
 end_test
 
@@ -384,7 +422,7 @@ start_test "session-start always-on: a trailing CR on cwd, source and session_id
 # on cwd); the explicit payload-CR case, which covers cwd, runs only with an LF jq.
 if [ "$(jq -n '"a"' | od -An -c | tr -d ' ')" = '"a"\n' ]; then
   printf '{"session_id":"sess-A\\r","hook_event_name":"SessionStart","source":"compact\\r","cwd":"%s\\r"}' "$AO_W" \
-    | env CLAUDE_CONFIG_DIR="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null
+    | env OMX_HOME="$AO_CC" OMK_KNOWLEDGE_DIR="$AO_KB" bash "$HOOKS/session-start.sh" >"$T/out" 2>/dev/null; upstream_view
   ao_expect "$(ao_msg)" "$AO_NOTE $AO_REREAD"$'\n\n'"$AO_HEAD"$'\n'"$AO_BODY" "payload fields ending in CR"
 else
   echo "    (jq writes CRLF here: CR strip is exercised by every injection case; explicit case skipped)"
@@ -472,34 +510,9 @@ printf -- '- a\n- b\n' > "$AO_PAGE"
 ao_hook startup "$AO_W"; lacks "$T/out" '(more in' "short page: no more-line"
 end_test
 
-# --- statusline usage file ------------------------------------------------
-render() { # <sid>  -> stdout
-  jq -n --arg s "$1" '{session_id:$s,model:{display_name:"X"},workspace:{current_dir:"/tmp"},context_window:{used_percentage:42,context_window_size:200000}}' \
-    | COLUMNS=120 bash "$STATUSLINE" 2>/dev/null
-}
-strip() { sed -E 's/\x1b\[[0-9;]*[a-zA-Z]//g'; }
-
-start_test "statusline writes ctx-<sid>; special chars map like SANITIZED_SID"
-reset_state
-render sess-R >/dev/null
-assert_eq "42 200000" "$(cat "$OMC_STATE_DIR/ctx-sess-R" 2>/dev/null)" "ctx content"
-render 'a/b c.d' >/dev/null
-assert_eq "42 200000" "$(cat "$OMC_STATE_DIR/ctx-a_b_c_d" 2>/dev/null)" "sanitised ctx file"
-end_test
-
-start_test "statusline shows no handoff badge, even with a marker"
-reset_state
-touch "$OMC_STATE_DIR/handoff-sess-R"
-render sess-R | strip | grep -qF 'handoff' && { printf '    FAIL: badge with marker\n' >&2; TEST_FAILED=1; }
-assert_eq "42 200000" "$(cat "$OMC_STATE_DIR/ctx-sess-R" 2>/dev/null)" "ctx still written with marker present"
-end_test
-
-start_test "pure layout shows no handoff badge with a marker"
-printf 'LAYOUT=pure\n' > "$T/pure.conf"
-touch "$OMC_STATE_DIR/handoff-sess-R"
-OUT="$(jq -n '{session_id:"sess-R",model:{display_name:"X"},workspace:{current_dir:"/tmp"}}' | OMC_CONF="$T/pure.conf" COLUMNS=120 bash "$STATUSLINE" 2>/dev/null | strip)"
-case "$OUT" in *'handoff ok'*|*'✓ handoff'*) printf '    FAIL: pure badge present: %q\n' "$OUT" >&2; TEST_FAILED=1;; esac
-case "$OUT" in *'ctx:'*) ;; *) printf '    FAIL: pure render empty: %q\n' "$OUT" >&2; TEST_FAILED=1;; esac
-end_test
+# --- statusline usage file (removed in oh-my-codex) --------------------------
+# Upstream tested its bash statusline here (writing ctx-<sid>, no handoff badge).
+# oh-my-codex has no bash statusline: the usage file is written by hooks/usage.sh
+# (tested in test-codex.sh) and the Node statusline has its own tests in tests/status/.
 
 print_summary

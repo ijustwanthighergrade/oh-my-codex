@@ -10,10 +10,10 @@ REPO_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
 PLUGIN="$REPO_ROOT/plugins/oh-my-knowledge"
 COMMON="$PLUGIN/scripts/lib/common.sh"
 INIT="$PLUGIN/scripts/init.sh"
-PJ="$PLUGIN/.claude-plugin/plugin.json"
+PJ="$PLUGIN/.codex-plugin/plugin.json"
 
 # Isolation: temp HOME, temp git config, no inherited OMK_*/plugin options.
-for v in $(compgen -e | grep -E '^(OMK_|CLAUDE_PLUGIN_OPTION_|CLAUDE_CONFIG_DIR$)'); do unset "$v"; done
+for v in $(compgen -e | grep -E '^(OMK_|OMX_|CODEX_HOME$|CLAUDE_PLUGIN_OPTION_|CLAUDE_CONFIG_DIR$)'); do unset "$v"; done
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"; mkdir -p "$HOME"
@@ -90,67 +90,72 @@ rm -rf "$R" "$WT" "$NG"
 end_test
 
 start_test "omk_config defaults"
-out="$(bash -c '. "$1"; omk_config; for k in OMK_KNOWLEDGE_DIR OMK_LOOKUP_REMINDER OMK_AUTO_HANDOFF OMK_AUTO_HANDOFF_THRESHOLD OMK_AUTO_HANDOFF_REPEAT OMK_LINT_STALE_DAYS OMK_LINT_FLAG_DAYS OMK_LINT_REMIND_AFTER_DISTILLS OMK_MAX_FILE_KB OMK_MAX_INDEX_LINE_CHARS OMK_AUTO_MEMORY_DIR OMK_AUTO_MEMORY_GLOB OMK_CLAUDE_MD OMC_STATE_DIR OMK_JQ; do echo "$k=${!k}"; done' _ "$COMMON" | tr -d '\r')"
+# oh-my-codex: defaults follow CODEX_HOME (~/.codex), not ~/.claude (D-015).
+out="$(env -u CODEX_HOME bash -c '. "$1"; omk_config; for k in OMK_KNOWLEDGE_DIR OMK_LOOKUP_REMINDER OMK_AUTO_HANDOFF OMK_AUTO_HANDOFF_THRESHOLD OMK_AUTO_HANDOFF_REPEAT OMK_LINT_STALE_DAYS OMK_LINT_FLAG_DAYS OMK_LINT_REMIND_AFTER_DISTILLS OMK_MAX_FILE_KB OMK_MAX_INDEX_LINE_CHARS OMK_AUTO_MEMORY_DIR OMK_AUTO_MEMORY_GLOB OMK_CLAUDE_MD OMC_STATE_DIR OMK_JQ; do echo "$k=${!k}"; done' _ "$COMMON" | tr -d '\r')"
 for kv in "OMK_KNOWLEDGE_DIR=$HOME/knowledge" OMK_LOOKUP_REMINDER=true OMK_AUTO_HANDOFF=true OMK_AUTO_HANDOFF_THRESHOLD=70 OMK_AUTO_HANDOFF_REPEAT=20 \
   OMK_LINT_STALE_DAYS=90 OMK_LINT_FLAG_DAYS=14 OMK_LINT_REMIND_AFTER_DISTILLS=10 OMK_MAX_FILE_KB=8 OMK_MAX_INDEX_LINE_CHARS=200 \
-  OMK_AUTO_MEMORY_DIR= "OMK_AUTO_MEMORY_GLOB=$HOME/.claude/projects/*/memory" "OMK_CLAUDE_MD=$HOME/.claude/CLAUDE.md" \
+  OMK_AUTO_MEMORY_DIR= "OMK_AUTO_MEMORY_GLOB=$HOME/.codex/oh-my-codex/projects/*/memory" "OMK_CLAUDE_MD=$HOME/.codex/AGENTS.md" \
   "OMC_STATE_DIR=$T/state" OMK_JQ=jq; do
   grep -qxF -- "$kv" <<<"$out" || { printf '    FAIL: default missing: %s\n' "$kv" >&2; TEST_FAILED=1; }
 done
-v="$(env -u OMC_STATE_DIR bash -c '. "$1"; omk_config; echo "$OMC_STATE_DIR"' _ "$COMMON" | tr -d '\r')"
-assert_eq "$HOME/.claude/oh-my-claude/state" "$v" "OMC_STATE_DIR default"
+v="$(env -u OMC_STATE_DIR -u CODEX_HOME bash -c '. "$1"; omk_config; echo "$OMC_STATE_DIR"' _ "$COMMON" | tr -d '\r')"
+assert_eq "$HOME/.codex/oh-my-codex/state" "$v" "OMC_STATE_DIR default"
 end_test
 
-start_test "omk_config precedence env > CLAUDE_PLUGIN_OPTION_ > default; booleans normalised"
+# conf_with <lines> -- <cmd...>: run with OMK_CONF pointing at a file holding <lines>.
+CONFDIR="$(mktemp -d)"
+conf_with() { local f="$CONFDIR/k.conf"; printf '%s\n' "$1" > "$f"; shift; OMK_CONF="$f" "$@"; }
+
+start_test "omk_config precedence env > knowledge.conf > default; booleans normalised"
 cfg() { bash -c '. "$1"; omk_config; echo "${!2}"' _ "$COMMON" "$1" | tr -d '\r'; }
-assert_eq "55" "$(OMK_AUTO_HANDOFF_THRESHOLD=55 CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_THRESHOLD=44 cfg OMK_AUTO_HANDOFF_THRESHOLD)" "env wins"
-assert_eq "44" "$(CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_THRESHOLD=44 cfg OMK_AUTO_HANDOFF_THRESHOLD)" "plugin option"
+assert_eq "55" "$(OMK_AUTO_HANDOFF_THRESHOLD=55 conf_with AUTO_HANDOFF_THRESHOLD=44 cfg OMK_AUTO_HANDOFF_THRESHOLD)" "env wins"
+assert_eq "44" "$(conf_with AUTO_HANDOFF_THRESHOLD=44 cfg OMK_AUTO_HANDOFF_THRESHOLD)" "knowledge.conf"
 assert_eq "70" "$(cfg OMK_AUTO_HANDOFF_THRESHOLD)" "default"
 assert_eq "false" "$(OMK_AUTO_HANDOFF=False cfg OMK_AUTO_HANDOFF)" "False->false"
 assert_eq "false" "$(OMK_AUTO_HANDOFF=0 cfg OMK_AUTO_HANDOFF)" "0->false"
 assert_eq "true" "$(OMK_AUTO_HANDOFF=1 cfg OMK_AUTO_HANDOFF)" "1->true"
-assert_eq "true" "$(CLAUDE_PLUGIN_OPTION_LOOKUP_REMINDER=TRUE cfg OMK_LOOKUP_REMINDER)" "TRUE->true"
-assert_eq "false" "$(CLAUDE_PLUGIN_OPTION_LOOKUP_REMINDER=false cfg OMK_LOOKUP_REMINDER)" "option false"
-assert_eq "7" "$(CLAUDE_PLUGIN_OPTION_MAX_FILE_KB=7 cfg OMK_MAX_FILE_KB)" "max_file_kb option"
+assert_eq "true" "$(conf_with LOOKUP_REMINDER=TRUE cfg OMK_LOOKUP_REMINDER)" "TRUE->true"
+assert_eq "false" "$(conf_with LOOKUP_REMINDER=false cfg OMK_LOOKUP_REMINDER)" "file false"
+assert_eq "7" "$(conf_with MAX_FILE_KB=7 cfg OMK_MAX_FILE_KB)" "max_file_kb from the file"
 assert_eq "2026-01-02" "$(OMK_TODAY=2026-01-02 cfg OMK_TODAY)" "OMK_TODAY"
 assert_eq "/x/y" "$(OMK_AUTO_MEMORY_DIR=/x/y cfg OMK_AUTO_MEMORY_DIR)" "auto memory dir passthrough"
-assert_eq "/p/projects/*/memory" "$(CLAUDE_CONFIG_DIR=/p cfg OMK_AUTO_MEMORY_GLOB)" "CLAUDE_CONFIG_DIR glob"
-assert_eq "/p/CLAUDE.md" "$(CLAUDE_CONFIG_DIR=/p cfg OMK_CLAUDE_MD)" "CLAUDE_CONFIG_DIR claude.md"
+assert_eq "/p/oh-my-codex/projects/*/memory" "$(CODEX_HOME=/p cfg OMK_AUTO_MEMORY_GLOB)" "CODEX_HOME glob"
+assert_eq "/p/AGENTS.md" "$(CODEX_HOME=/p cfg OMK_CLAUDE_MD)" "CODEX_HOME AGENTS.md"
 end_test
 
 start_test "omk_config unset-literal cases"
 assert_eq "$HOME/knowledge" "$(OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' cfg OMK_KNOWLEDGE_DIR)" "(a) literal kb dir"
 assert_eq "70" "$(OMK_AUTO_HANDOFF_THRESHOLD='${user_config.auto_handoff_threshold}' cfg OMK_AUTO_HANDOFF_THRESHOLD)" "(b) literal threshold"
-assert_eq "60" "$(OMK_AUTO_HANDOFF_THRESHOLD='${user_config.auto_handoff_threshold}' CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_THRESHOLD=60 cfg OMK_AUTO_HANDOFF_THRESHOLD)" "(c) literal + option"
+assert_eq "60" "$(OMK_AUTO_HANDOFF_THRESHOLD='${user_config.auto_handoff_threshold}' conf_with AUTO_HANDOFF_THRESHOLD=60 cfg OMK_AUTO_HANDOFF_THRESHOLD)" "(c) literal + file"
 assert_eq "true" "$(OMK_AUTO_HANDOFF='${user_config.auto_handoff}' cfg OMK_AUTO_HANDOFF)" "literal boolean"
 KB1="$(mktemp -d)"
-assert_eq "$(call omk_resolve_dir "$KB1")" "$(CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR="$KB1" OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' cfg OMK_KNOWLEDGE_DIR)" "literal + option kb dir"
+assert_eq "$(call omk_resolve_dir "$KB1")" "$(OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' conf_with "KNOWLEDGE_DIR=$KB1" cfg OMK_KNOWLEDGE_DIR)" "literal + file kb dir"
 rm -rf "$KB1"
 end_test
 
-start_test "plugin.json userConfig: ten keys, ranges, defaults == omk_config defaults"
-KEYS="auto_handoff,auto_handoff_repeat,auto_handoff_threshold,knowledge_dir,lint_flag_days,lint_remind_after_distills,lint_stale_days,lookup_reminder,max_file_kb,max_index_line_chars"
-assert_eq "$KEYS" "$(jq -r '.userConfig | keys | join(",")' "$PJ" | tr -d '\r')" "keys"
-assert_eq "false" "$(jq 'has("version")' "$PJ" | tr -d '\r')" "no version"
-assert_eq "knowledge_dir" "$(jq -r '[.userConfig | to_entries[] | select(.value.required==true) | .key] | join(",")' "$PJ" | tr -d '\r')" "required only knowledge_dir"
-assert_eq "" "$(jq -r '[.userConfig | to_entries[] | select((.value.type==null) or (.value.title==null) or (.value.description==null) or (.value.default==null)) | .key] | join(",")' "$PJ" | tr -d '\r')" "all have type/title/description/default"
-assert_eq "directory,boolean,boolean,number" "$(jq -r '[.userConfig.knowledge_dir.type,.userConfig.lookup_reminder.type,.userConfig.auto_handoff.type,.userConfig.max_file_kb.type]|join(",")' "$PJ" | tr -d '\r')" "types"
-rng() { jq -r --arg k "$1" '.userConfig[$k] | "\(.min)-\(.max)"' "$PJ" | tr -d '\r'; }
-assert_eq "30-90" "$(rng auto_handoff_threshold)" "threshold range"
-assert_eq "10-60" "$(rng auto_handoff_repeat)" "repeat range"
-assert_eq "1-3650" "$(rng lint_stale_days)" "stale range"
-assert_eq "1-3650" "$(rng lint_flag_days)" "flag range"
-assert_eq "1-1000" "$(rng lint_remind_after_distills)" "distills range"
-assert_eq "1-64" "$(rng max_file_kb)" "kb range"
-assert_eq "80-1000" "$(rng max_index_line_chars)" "chars range"
-declare -A MAP=([knowledge_dir]=OMK_KNOWLEDGE_DIR [lookup_reminder]=OMK_LOOKUP_REMINDER [auto_handoff]=OMK_AUTO_HANDOFF \
-  [auto_handoff_threshold]=OMK_AUTO_HANDOFF_THRESHOLD [auto_handoff_repeat]=OMK_AUTO_HANDOFF_REPEAT \
-  [lint_stale_days]=OMK_LINT_STALE_DAYS [lint_flag_days]=OMK_LINT_FLAG_DAYS \
-  [lint_remind_after_distills]=OMK_LINT_REMIND_AFTER_DISTILLS [max_file_kb]=OMK_MAX_FILE_KB [max_index_line_chars]=OMK_MAX_INDEX_LINE_CHARS)
-for k in "${!MAP[@]}"; do
-  jd="$(jq -r --arg k "$k" '.userConfig[$k].default' "$PJ" | tr -d '\r')"
-  [ "$k" = knowledge_dir ] && jd="$(call omk_resolve_dir "$jd")"
-  assert_eq "$jd" "$(cfg "${MAP[$k]}")" "default of $k"
+# oh-my-codex: Claude Code's plugin.json userConfig is gone; conf.sh's key table
+# is what users see and validate against, so it must match omk_config.
+start_test "conf.sh settings table: twelve keys, defaults == omk_config defaults, ranges enforced"
+CS="$PLUGIN/scripts/conf.sh"
+KEYS="AUTO_HANDOFF,AUTO_HANDOFF_REPEAT,AUTO_HANDOFF_THRESHOLD,KNOWLEDGE_DIR,LINT_FLAG_DAYS,LINT_REMIND_AFTER_DISTILLS,LINT_STALE_DAYS,LOOKUP_REMINDER,LOOKUP_REMINDER_WORDS,MAX_FILE_KB,MAX_INDEX_LINE_CHARS,SECRET_SCAN"
+shown="$(conf_with "" bash "$CS" show | tr -d '\r')"
+assert_eq "$KEYS" "$(cut -f1 <<<"$shown" | sort | paste -sd, -)" "keys"
+while IFS= read -r line; do
+  # cut, not read with a tab IFS: read would collapse the empty value of LOOKUP_REMINDER_WORDS
+  k="$(cut -f1 <<<"$line")"; val="$(cut -f2 <<<"$line")"; src="$(cut -f3 <<<"$line")"
+  assert_eq default "$src" "$k comes from the default"
+  want="$(cfg "OMK_$k")"
+  [ "$k" = KNOWLEDGE_DIR ] && val="$(call omk_resolve_dir "$val")"
+  assert_eq "$want" "$val" "default of $k"
+done <<<"$shown"
+rng_ok() { conf_with "" bash "$CS" set "$1=$2" >/dev/null 2>&1; }
+for case in AUTO_HANDOFF_THRESHOLD:30:90 AUTO_HANDOFF_REPEAT:10:60 LINT_STALE_DAYS:1:3650 LINT_FLAG_DAYS:1:3650 \
+  LINT_REMIND_AFTER_DISTILLS:1:1000 MAX_FILE_KB:1:64 MAX_INDEX_LINE_CHARS:80:1000; do
+  IFS=: read -r k lo hi <<<"$case"
+  rng_ok "$k" "$lo" || { printf '    FAIL: %s=%s (min) rejected\n' "$k" "$lo" >&2; TEST_FAILED=1; }
+  rng_ok "$k" "$hi" || { printf '    FAIL: %s=%s (max) rejected\n' "$k" "$hi" >&2; TEST_FAILED=1; }
+  rng_ok "$k" "$((lo - 1))" && { printf '    FAIL: %s=%s (below min) accepted\n' "$k" "$((lo - 1))" >&2; TEST_FAILED=1; }
+  rng_ok "$k" "$((hi + 1))" && { printf '    FAIL: %s=%s (above max) accepted\n' "$k" "$((hi + 1))" >&2; TEST_FAILED=1; }
 done
 end_test
 
@@ -293,7 +298,7 @@ for rel in 'kb' './kb' 'kb\x'; do
     s="$1"; shift
     out="$(cd "$CWD2" && OMK_KNOWLEDGE_DIR="$rel" bash "$SCR/$s" "$@" 2>&1 >/dev/null; echo "rc=$?")"
     case "$out" in
-      *"knowledge_dir must be an absolute path or start with ~/ (got: $rel); run /oh-my-knowledge:setup"*"rc=2") ;;
+      *"knowledge_dir must be an absolute path or start with ~/ (got: $rel); run the oh-my-knowledge:setup skill"*"rc=2") ;;
       *) printf '    FAIL: %s with %s: %s\n' "$s" "$rel" "$out" >&2; TEST_FAILED=1 ;;
     esac
   done

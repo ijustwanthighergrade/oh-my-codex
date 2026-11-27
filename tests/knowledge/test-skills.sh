@@ -106,26 +106,24 @@ done
 end_test
 
 start_test "lookup, distill, lint commit through commit.sh"
-for n in lookup distill lint; do need "$SKILLS/$n/SKILL.md" 'scripts/commit.sh' "$n"; done
+for n in lookup distill lint; do need "$SKILLS/$n/SKILL.md" '<scripts>/commit.sh' "$n"; done
 end_test
 
-start_test "setup: configure --json / --values-stdin, explicit new knowledge_dir for init.sh"
+# oh-my-codex: setup changes settings through conf.sh (Codex has no
+# `claude plugin configure`), checks prerequisites, and has the user trust the hooks.
+start_test "setup (Codex): check-deps, conf.sh show/set, explicit new knowledge_dir for init.sh, hooks trust"
 f="$SKILLS/setup/SKILL.md"
-need "$f" '--values-stdin' setup
-need "$f" '--json' setup
-need "$f" 'claude plugin list' setup
-need "$f" 'scripts/init.sh' setup
-need "$f" 'scripts/commit.sh' setup
-grep -qE "OMK_KNOWLEDGE_DIR='[^\$'][^']*'.*scripts/init\.sh" "$f" 2>/dev/null \
-  || fail "setup has no init.sh call with an explicit (non-\${user_config}) OMK_KNOWLEDGE_DIR"
-grep -qE "OMK_KNOWLEDGE_DIR='\\\$\{user_config\.knowledge_dir\}'.*scripts/init\.sh" "$f" 2>/dev/null \
-  || fail "setup has no init.sh call for the unchanged knowledge_dir"
-need "$f" 'CLAUDE.md' setup
-need "$f" 'rules/INDEX.md' setup
-for p in 'sort -u' 'unconfigured' 'inputs.knowledge_dir' '${CLAUDE_CONFIG_DIR:-~/.claude}/CLAUDE.md' 'already initialized' \
+for p in '<scripts>/check-deps.sh' '<scripts>/conf.sh" show' '<scripts>/conf.sh" set' '<scripts>/init.sh' '<scripts>/commit.sh' \
+  '/hooks' 'rules/INDEX.md' 'already initialized' \
   'case "$d" in '"'~/'" '"$d/SCHEMA.md"' '"$d/.git"' 'no-history' 'rules global projects index.md _retired lint'; do
   need "$f" "$p" setup
 done
+for p in 'claude plugin' '--values-stdin' 'CLAUDE_CONFIG_DIR' '${user_config.'; do
+  has "$f" "$p" && fail "setup still mentions Claude Code's $p"
+done
+grep -qE "OMK_KNOWLEDGE_DIR='[^\$'][^']*'.*scripts>?/init\.sh" "$f" 2>/dev/null \
+  || fail "setup has no init.sh call with an explicit new OMK_KNOWLEDGE_DIR"
+grep -qxF 'bash "<scripts>/init.sh"' "$f" || fail "setup has no init.sh call for the unchanged knowledge_dir"
 # run setup's relocation check with ~/ paths: ok / no-history / missing
 snip="$(awk '/^d=.<new knowledge_dir>.; case/{p=1} p{print} p && /^if \[/{exit}' "$f")"
 if [ -z "$snip" ]; then fail "setup relocation check snippet not found"; else
@@ -141,14 +139,22 @@ if [ -z "$snip" ]; then fail "setup relocation check snippet not found"; else
 fi
 end_test
 
-start_test "setup: step 2 validates the stored knowledge_dir; step 3 normalises backslashes and rejects non-absolute"
+start_test "setup: step 2 validates the stored KNOWLEDGE_DIR; conf.sh normalises backslashes and rejects non-absolute"
 f="$SKILLS/setup/SKILL.md"
 s2="$(awk '/^## 2\./{p=1; next} /^## 3\./{exit} p' "$f")"
 s3="$(awk '/^## 3\./{p=1; next} /^## 4\./{exit} p' "$f")"
 case "$s2" in *'`~/`'*'go straight to step 3'*) ;; *) fail "setup step 2: stored value validation / go to step 3 missing" ;; esac
 case "$s2" in *'`\` into `/`'*) ;; *) fail "setup step 2: backslash normalisation missing" ;; esac
-case "$s3" in *'Turn every `\` of a `knowledge_dir` into `/`'*'reject it unless it is absolute'*'`kb` or `./kb`'*) ;; *) fail "setup step 3: normalise / reject non-absolute missing" ;; esac
+case "$s3" in *'conf.sh'*'writes nothing if any value is invalid'*) ;; *) fail "setup step 3: conf.sh validation contract missing" ;; esac
 need "$f" "'~/'*|'~\\'*" setup
+# Upstream only checked the instructions; here the validator itself is run.
+CH="$T/codexhome"
+cs() { CODEX_HOME="$CH" bash "$PLUGIN/scripts/conf.sh" "$@" 2>/dev/null; }
+for bad in 'kb' './kb' 'kb\x' "a'b"; do
+  cs set "KNOWLEDGE_DIR=$bad" >/dev/null && fail "conf.sh accepted KNOWLEDGE_DIR=$bad"
+done
+cs set 'KNOWLEDGE_DIR=C:\x\y' >/dev/null || fail "conf.sh rejected C:\\x\\y"
+grep -qxF 'KNOWLEDGE_DIR="C:/x/y"' "$CH/oh-my-codex/knowledge.conf" || fail "backslashes not normalised to /"
 end_test
 
 start_test "lookup, lint, handoff, distill: exit 2 naming knowledge_dir routes to setup"
@@ -164,7 +170,7 @@ end_test
 
 start_test "lookup: search sections, four write-backs, inbox-only for auto memory"
 f="$SKILLS/lookup/SKILL.md"
-need "$f" 'scripts/search.sh' lookup
+need "$f" '<scripts>/search.sh' lookup
 need "$f" '== auto memory:' lookup
 for p in "'verify: " "'fix: " "'flag: " "'inbox: "; do need "$f" "$p" lookup; done
 need "$f" '> ⚠ UNVERIFIED (YYYY-MM-DD):' lookup
@@ -178,7 +184,7 @@ f="$SKILLS/distill/SKILL.md"
 for p in '(omk-harvested)' '(omk-project)' '[[k:' '_retired/harvested/' 'OMK_AUTO_MEMORY_DIR' \
   '- Knowledge base project: [[k:projects/<p>/index]] (omk-project)' '> Moved: [[k:' \
   'second project' 'migrate this project' 'attach' 'close this project' '## Projects' \
-  '## [YYYY-MM-DD] harvest |' 'lint_remind_after_distills' "'distill: "; do
+  '## [YYYY-MM-DD] harvest |' 'LINT_REMIND_AFTER_DISTILLS' "'distill: "; do
   need "$f" "$p" distill
 done
 grep -iE 'precondition' "$f" 2>/dev/null | grep -F 'migrate this project' | grep -qF 'full harvest' \
@@ -186,7 +192,7 @@ grep -iE 'precondition' "$f" 2>/dev/null | grep -F 'migrate this project' | grep
 grep -E 'exit 3' "$f" 2>/dev/null | grep -qiE 'success' || fail "distill: commit.sh exit 3 = success missing"
 r="$T/distill-ref.md"; cat "$SKILLS/distill/reference.md" "$SKILLS/distill/modes.md" > "$r" 2>/dev/null
 for p in 'date -r' 'metadata.modified' 'inferred value'; do need "$f" "$p" distill; need "$r" "$p" distill/reference.md; done
-need "$f" 'scripts/harvest-copy.sh' distill; need "$r" 'harvest-copy.sh' distill/reference.md
+need "$f" '<scripts>/harvest-copy.sh' distill; need "$r" 'harvest-copy.sh' distill/reference.md
 [ -f "$SKILLS/distill/modes.md" ] || fail "distill/modes.md missing"
 msz="$(wc -c < "$SKILLS/distill/modes.md" 2>/dev/null | tr -d ' ')"; [ "${msz:-0}" -le 8192 ] || fail "distill/modes.md is $msz bytes (> 8192)"
 need "$f" '[modes.md](modes.md)' distill
@@ -204,7 +210,7 @@ need "$f" 'always-on directive' distill
 grep -F 'always-on directive' "$f" 2>/dev/null | grep -F 'duplicate' | grep -qF 'all knowledge' || fail "distill: always-on row must state precedence over duplicate/all knowledge"
 grep -F '<n> always-on' "$f" 2>/dev/null | grep -qF '<n> retired' || fail "distill: harvest log line lacks <n> always-on"
 need "$f" 'copy-and-verify' distill
-need "$f" 'scripts/check-move.sh' distill; need "$f" '--spans-only' distill; need "$f" 'not success' distill; need "$f" 'no KB page links it' distill
+need "$f" '<scripts>/check-move.sh' distill; need "$f" '--spans-only' distill; need "$f" 'not success' distill; need "$f" 'no KB page links it' distill
 need "$r" 'outside inline code' distill/reference.md; need "$r" 'on purpose' distill/reference.md; need "$r" 'extra target' distill/reference.md
 grep -F 'Obsolete / not worth keeping' "$r" 2>/dev/null | grep -qF 'links it' || fail "distill: reference obsolete line must mention that a page links it"
 need "$f" '- always-on rule → [[k:rules/<slug>]] (omk-harvested)' distill
@@ -277,8 +283,8 @@ end_test
 
 start_test "lint: script stage, subagent groups, report, retire, harvested marker"
 f="$SKILLS/lint/SKILL.md"
-for p in 'scripts/lint.sh' '(omk-harvested)' '(omk-project)' 'lint/lint-YYYY-MM-DD.md' 'sonnet' '_retired/YYYY-MM-DD/' \
-  'REPORT.md' "'\${user_config.lint_stale_days}'" "'lint: "; do
+for p in '<scripts>/lint.sh' '(omk-harvested)' '(omk-project)' 'lint/lint-YYYY-MM-DD.md' 'sonnet' '_retired/YYYY-MM-DD/' \
+  'REPORT.md' "'lint: "; do
   need "$f" "$p" lint
 done
 need "$f" 'missing_path' lint
@@ -305,7 +311,7 @@ end_test
 
 start_test "handoff: status section only, marker, distill, handoff-<sid>, clear/compact"
 f="$SKILLS/handoff/SKILL.md"
-for p in '## ⚡ 現況' '(omk-project)' 'distill' 'handoff-' '${CLAUDE_SESSION_ID}' 'OMC_STATE_DIR' '/clear' '/compact'; do
+for p in '## ⚡ 現況' '(omk-project)' 'distill' 'handoff-' '<session id>' '<state dir>' '/clear' '/compact'; do
   need "$f" "$p" handoff
 done
 need "$f" 'never the knowledge base' handoff
@@ -324,13 +330,13 @@ start_test "handoff step 4: marker gets max(r, c); 0 only when both invalid"
 f="$SKILLS/handoff/SKILL.md"
 snip="$(awk '/^## 4\./{s=1; next} s && /^```bash/{p=1; next} p && /^```/{exit} p{print}' "$f")"
 if [ -z "$snip" ]; then fail "handoff step 4 snippet not found"; else
-  pat='${CLAUDE_SESSION_ID}'
+  pat='<session id>' # oh-my-codex: Codex placeholders, filled from the session-start note
   # run_h <marker|-> <ctx|-> -> prints stdout line, then the marker file content
   run_h() {
     local sd="$T/h-state"; rm -rf "$sd"; mkdir -p "$sd"
     [ "$1" = - ] || printf '%b' "$1" > "$sd/handoff-s_1"
     [ "$2" = - ] || printf '%b' "$2" > "$sd/ctx-s_1"
-    OMC_STATE_DIR="$sd" bash -c "${snip//"$pat"/s/1}" >"$T/h-out" 2>&1
+    s2="${snip//"$pat"/s/1}"; bash -c "${s2//<state dir>/$sd}" >"$T/h-out" 2>&1
     printf '%s|%s' "$(tr -d '\r' < "$T/h-out")" "$(cat "$sd/handoff-s_1" 2>/dev/null | tr -d '\r')"
   }
   assert_eq "marker written: 80|80" "$(run_h '80\n' '60 200000\n')" "r > c"
@@ -344,7 +350,7 @@ if [ -z "$snip" ]; then fail "handoff step 4 snippet not found"; else
   assert_eq "marker written: 40|40" "$(run_h '00000000000000000090\n' '40 200000\n')" "20-digit marker invalid"
   assert_eq "marker written: 40|40" "$(run_h '30\n' '040 200000\n')" "leading zero ctx parsed base 10"
   assert_eq "marker written: 55|55" "$(run_h '55\n' ' 200000\n')" "ctx with empty first token"
-  out="$(OMC_STATE_DIR="$T/h-state2" bash -c "$snip" 2>&1)"
+  out="$(bash -c "${snip//<state dir>/$T/h-state2}" 2>&1)"
   assert_eq "no session id; marker skipped" "$out" "unsubstituted sid skipped"
   [ -e "$T/h-state2" ] && fail "unsubstituted sid created state dir"
 fi
@@ -406,6 +412,6 @@ for f in "$SKILLS"/*/*.md; do
   [ "${f##*/}" = SKILL.md ] && continue
   grep -qE '\$\{(CLAUDE_(PLUGIN_[A-Z_]+|SKILL_DIR|SESSION_ID)|user_config\.)' "$f" && fail "${f#"$SKILLS"/} has a \${...} placeholder"
 done
-grep -F 'retire:' "$SKILLS/lint/SKILL.md" | grep -qF 'scripts/commit.sh' || fail "lint: the retire commit command must stay in SKILL.md"
+grep -F 'retire:' "$SKILLS/lint/SKILL.md" | grep -qF '<scripts>/commit.sh' || fail "lint: the retire commit command must stay in SKILL.md"
 end_test
 print_summary

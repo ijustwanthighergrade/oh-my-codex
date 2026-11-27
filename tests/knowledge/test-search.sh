@@ -21,6 +21,9 @@ export GIT_CONFIG_GLOBAL="$T/gitconfig-empty"; : > "$GIT_CONFIG_GLOBAL"
 export GIT_CONFIG_NOSYSTEM=1
 export OMC_STATE_DIR="$T/state"
 export CLAUDE_CONFIG_DIR="$T/cc"; mkdir -p "$CLAUDE_CONFIG_DIR/projects"
+# oh-my-codex: project memory lives at <OMX_HOME>/projects/<enc>/memory, the same
+# layout as Claude Code's <CLAUDE_CONFIG_DIR>/projects/<enc>/memory (D-015).
+export OMX_HOME="$CLAUDE_CONFIG_DIR"
 
 IS_WIN=0
 case "${OSTYPE:-}" in msys*|cygwin*) IS_WIN=1;; esac
@@ -238,7 +241,7 @@ if [ "$IS_WIN" = 1 ]; then
   WA="$(nat "$AM" | tr / '\\')\\"
   (cd "$NM" && OMK_AUTO_MEMORY_DIR="$WA" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "C:\\ form"
   WC="$(nat "$CLAUDE_CONFIG_DIR" | tr / '\\')"
-  (cd "$NM" && CLAUDE_CONFIG_DIR="$WC" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "backslash CLAUDE_CONFIG_DIR"
+  (cd "$NM" && OMX_HOME="$WC" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "backslash CLAUDE_CONFIG_DIR"
   (cd "$NM" && OMK_AUTO_MEMORY_GLOB="$WC\\projects\\*\\memory" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "backslash glob"
 fi
 (cd "$NM" && OMK_AUTO_MEMORY_GLOB="$CLAUDE_CONFIG_DIR/projects/*/memory/" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "glob trailing slash"
