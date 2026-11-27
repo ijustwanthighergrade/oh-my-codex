@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "oh-my-status": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/statusline.js"]
+    }
+  }
+}
