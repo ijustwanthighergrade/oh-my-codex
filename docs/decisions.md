@@ -193,3 +193,10 @@
 
 - 日期：2026-11-27｜決定者：Claude
 - `.codex-plugin/plugin.json` 加上 `skills`、`mcpServers` 兩個欄位，`.mcp.json` 用 `${PLUGIN_ROOT}` 指向 server。實驗環境的安裝結果：Codex 接受這份描述檔，`codex mcp list` 也列出 `oh-my-status`。啟動情況見 D-028。
+
+## D-030 CI 設定檔暫時只留在本機
+
+- 日期：2026-11-27｜決定者：Claude
+- 背景：第一次 push 被 GitHub 擋下：`gh` 登入時取得的權限只有 `repo`、`gist`、`read:org`，而新增 `.github/workflows/` 底下的檔案需要額外的 `workflow` 權限（workflow 可以在 GitHub 的機器上執行程式，所以 GitHub 要求另外授權）。
+- 決定：這些 commit 都還沒推送過，所以只改寫本機的歷史，把 CI 設定拿出來，先推送其他內容；CI 設定另存成一個只在本機的 commit。使用者用 `gh auth refresh -h github.com -s workflow` 補上權限後，再推送那個 commit，CI 就會開始跑。
+- 沒選的做法：等使用者回來才推送全部。缺點是在那之前，GitHub 上什麼都沒有。

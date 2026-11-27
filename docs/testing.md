@@ -1,0 +1,149 @@
+# 測試紀錄
+
+這份文件記錄 oh-my-codex POC 的每一項測試：它要保護什麼、怎麼測，以及「它真的測得到嗎」。
+
+最後更新：2026-11-27｜環境：Windows 11、Codex CLI 0.172.0、Git for Windows 2.55（bash 5.3, Cygwin build）、Node.js 24.19、jq 1.8.2。
+
+## 1. 先說明幾個名詞
+
+| 名詞 | 意思 | 比喻 |
+| --- | --- | --- |
+| 測試 | 一段程式，自動檢查另一段程式的行為對不對 | 出貨前的品管檢查表 |
+| **反向驗證**（negative control） | 故意把被測的功能弄壞，確認測試真的會失敗 | 故意放一個瑕疵品進產線，看品管有沒有挑出來。挑不出來，就代表那一項檢查是擺好看的 |
+| **基準**（baseline） | 在「原封不動的原版」上跑同一套測試的結果 | 改裝前先量一次，改裝後才知道差異是不是自己造成的 |
+| CI | 每次 push 後，由 GitHub 在乾淨的機器上自動跑測試 | 送到第三方實驗室複驗 |
+| 端對端測試（E2E） | 在真的 Codex 裡實際使用外掛 | 實車上路試駕，而不只是測零件 |
+
+## 2. 怎麼跑
+
+```bash
+bash tests/run.sh                    # 全部測試
+bash tests/run.sh codex              # 只跑名稱包含 codex 的測試組
+node tools/negative-controls.js      # 反向驗證（約 7 分鐘）
+```
+
+## 3. 結果總表
+
+| 測試組 | 來源 | 結果 | 跟基準比 |
+| --- | --- | --- | --- |
+| knowledge/codex | **oh-my-codex 新寫** | 14/14 通過 | （新測試） |
+| knowledge/config | 原版移植 | 11/11 通過 | 相同 |
+| knowledge/hooks | 原版移植 | 23/23 通過 | 移除 3 個測原版 bash 狀態列的測試（見 §6） |
+| knowledge/skills | 原版移植 | 21/21 通過 | 相同 |
+| knowledge/check-move | 原版 | 7/7 通過 | 相同 |
+| knowledge/harvest-copy | 原版 | 6/6 通過 | 相同 |
+| knowledge/lint-structure | 原版 | 41/41 通過 | 相同 |
+| knowledge/init | 原版移植 | 17/19 | 2 個失敗，**基準也同樣失敗**（見 §7） |
+| knowledge/search | 原版移植 | 35/37 | 2 個失敗，基準也同樣失敗 |
+| knowledge/commit | 原版 | 23/25 | 2 個失敗，基準也同樣失敗 |
+| knowledge/lint-content | 原版移植 | 22/33 | 11 個失敗，基準也同樣失敗 |
+| status（Node） | **oh-my-codex 新寫** | 23/23 通過 | （新測試） |
+| 產生器一致性 | **oh-my-codex 新寫** | 通過 | （新檢查） |
+
+**結論：** 所有 oh-my-codex 新寫或改動到的部分全部通過。剩下的 17 個失敗，在「原封不動匯入的原版」上，在這台電腦也一樣失敗，不是移植造成的。
+
+## 4. Codex 專屬測試：目標與反向驗證
+
+每個測試在 `tests/knowledge/test-codex.sh` 裡都寫了目標（GOAL）和反向驗證方式（NEGATIVE CONTROL）。下表由 `tools/negative-controls.js` 自動產生：它把 repo 複製到暫存資料夾，套用一個故意的 bug，確認目標測試失敗。要改的那段原文如果找不到，會直接報錯，避免「沒弄壞卻以為弄壞了」。
+
+| 測試 | 保護什麼（對應決策） |
+| --- | --- |
+| config | 設定從 `knowledge.conf` 讀取，優先順序與路徑正確（D-015） |
+| usage | 用量只計算主 agent 完成的請求，不會把子 agent、失敗、壓縮的請求算進去（D-009） |
+| auto handoff end to end | 不裝狀態列也能自動交接，而且同樣的用量不會重複要求（D-009） |
+| Stop answers {} | Stop hook 每一條「沒事做」的路徑都輸出 `{}`（D-023） |
+| after /compact | 壓縮後下一則訊息補回專案記憶，只補一次（D-010） |
+| session start | 注入腳本路徑、session id、狀態資料夾、專案記憶（中文不變亂碼）、規則，並寫心跳檔（D-011、D-017、D-018） |
+| rules over the size cap | 規則太長時，會列出檔名讓 AI 自己去讀，不會悄悄少掉（D-018） |
+| lookup reminder | 自訂觸發詞有效（不分大小寫），無關的訊息保持安靜 |
+| commit: credential | 含機密的內容不會被 commit：exit 5、沒有新 commit、沒有殘留暫存，而且不印出完整 token（D-020） |
+| commit: placeholders | `<your-password>`、`${TOKEN}` 這類佔位符不會被誤擋；使用者確認後可以放行；commit 會註明工具（D-020） |
+| conf.sh | 有任何一個不合法的值就什麼都不寫；合法的修改會保留註解和其他設定 |
+| doctor | 心跳檔版本比已安裝版本舊時，回報 hook 失效（D-011） |
+| generators | `hooks.json` 與 skill 跟產生器的輸出一致；skill 裡沒有殘留 Claude 專屬的佔位符 |
+| Windows launcher | 用這台電腦真正的 Windows PATH 啟動 PowerShell，確認叫到的是 Git Bash 而不是 WSL，而且中文能完整往返（D-016） |
+
+反向驗證結果：
+
+| 測試 | 故意弄壞的方式 | 改動的檔案 | 結果 |
+| --- | --- | --- | --- |
+| config: knowledge.conf beats the default, env beats the file, paths follow CODEX_HOME | 不讀 knowledge.conf | `scripts/lib/common.sh` | 測試失敗 ✓（測得到） |
+| usage: PostModelRequest writes '<percent> <window>' for main-agent requests only | 子 agent 的請求也算進用量 | `hooks/usage.sh` | 測試失敗 ✓（測得到） |
+| auto handoff end to end without a statusline: usage.sh -> Stop blocks once at 70% | 用量檔格式寫錯（只寫上限） | `hooks/usage.sh` | 測試失敗 ✓（測得到） |
+| Stop answers {} on every silent path | 拿掉輸出 {} 的 trap | `hooks/auto-handoff.sh` | 測試失敗 ✓（測得到） |
+| after /compact the next prompt re-injects project memory once | 壓縮後不補注入 | `hooks/lookup-reminder.sh` | 測試失敗 ✓（測得到） |
+| session start injects scripts path, project memory, rules and writes the heartbeat | 不注入規則 | `hooks/session-start.sh` | 測試失敗 ✓（測得到） |
+| rules over the size cap are listed for the model to read | 超過上限時不列出規則檔 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
+| lookup reminder: user trigger words work, unrelated prompts stay silent | 忽略自訂觸發詞 | `hooks/lookup-reminder.sh` | 測試失敗 ✓（測得到） |
+| commit: a credential blocks the commit (exit 5, nothing committed or staged, masked) | 拿掉機密掃描 | `scripts/commit.sh` | 測試失敗 ✓（測得到） |
+| commit: placeholders pass, a confirmed hit commits, commits name the tool | 把佔位符也當成機密 | `scripts/lib/secrets.awk` | 測試失敗 ✓（測得到） |
+| conf.sh: invalid input writes nothing; valid input keeps the rest | 不合法的值也寫入 | `scripts/conf.sh` | 測試失敗 ✓（測得到） |
+| doctor: hooks check compares the heartbeat with the installed version | 版本比較方向寫反 | `scripts/doctor.sh` | 測試失敗 ✓（測得到） |
+| hooks.json and the ported skills match their generators; no Claude-only placeholders | 手改 hooks.json | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
+| Windows: the PowerShell launcher runs Git Bash and keeps UTF-8 intact | Windows 啟動指令只寫 bash（會叫到 WSL） | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
+| hooks.json and the ported skills match their generators; no Claude-only placeholders | skill 裡殘留 Claude 專屬的 ${CLAUDE_SESSION_ID} | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
+| handoff step 4: marker gets max(r, c); 0 only when both invalid | handoff 守門條件沒擋未填的 <session id> | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
+
+基準（沒有弄壞）：14 個測試全部通過。16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。最後兩列是針對 §10 的兩個 bug 加的控制組，其中一列用的是原版移植過來的 `test-skills.sh`。
+
+## 5. 反向驗證抓到的「空轉測試」
+
+反向驗證的用意，就是找出「一直通過，但其實什麼都沒保護」的測試。這次抓到 3 個，都已修正：
+
+1. **心跳版本比對**：測試用的 jq 收到 `/c/Users/...` 這種路徑會讀不到檔案，結果期望值和實際值都是空字串，「空等於空」就通過了。修正：讀檔改用一般的 jq，並且在比對前先確認期望值不是空的。
+2. **`hooks.json` 裡列的腳本都存在**：同一個原因，迴圈一次都沒跑，什麼都沒檢查就通過。修正：加上「必須剛好檢查 5 支腳本」的斷言。
+3. **Windows 啟動指令**：測試從 Git Bash 裡呼叫 PowerShell，PowerShell 繼承了 Git Bash 的 PATH，`bash` 剛好找到 Git Bash，所以就算把啟動指令改壞，測試照樣通過，根本重現不了它要防的 WSL 陷阱。修正：改用登錄檔裡真正的 Windows PATH 啟動 PowerShell。修正後，反向驗證確認改壞就會失敗。
+
+## 6. 原版測試怎麼移植，為什麼還有效
+
+原則是**原版測試原本保護的東西，一個都不能少**（D-027）：
+
+- **設定**：`CLAUDE_PLUGIN_OPTION_*` 一律轉成 `knowledge.conf` 的一行，原版的期望值表照樣適用。只有 2 列因為 Codex 版不讀小寫的設定名稱而改了期望值，並在測試裡註明。
+- **SessionStart 訊息**：Codex 的補充內容一律附在原版訊息之後，以 `[oh-my-codex]` 標記隔開。原版的測試只比對標記之前的部分，而且仍然是**逐字**比對；標記之後的部分由 `test-codex.sh` 負責。
+- **Stop hook 的 `{}`**：在原版「應該安靜」的斷言裡視為安靜，`{}` 本身由 `test-codex.sh` 驗證（也有反向驗證）。
+- **setup skill**：原版只檢查「skill 裡有沒有寫到要驗證路徑」，移植版直接執行 `conf.sh`，確認 `kb`、`./kb`、含單引號的路徑真的會被拒絕，反斜線真的會被轉換。比原本更嚴格。
+- **移除的 3 個測試**：測的是原版的 bash 狀態列，這個 repo 沒有那支程式（D-026）。它們保護的「用量檔被正確寫出」，改由 `test-codex.sh` 的 usage 測試負責。
+
+## 7. 基準就失敗的 17 個測試
+
+在「原封不動匯入」的 commit 上跑原版測試，這台電腦就已經有這些失敗（D-025）：
+
+| 測試組 | 數量 | 共同點 |
+| --- | --- | --- |
+| commit | 2 | `C:/`、`C:\` 寫法的絕對路徑，以及磁碟代號大小寫 |
+| init | 2 | `/tmp` 與 `C:/Users/…/Temp` 是同一個資料夾，但被當成兩個 |
+| search | 2 | 同上，路徑別名與 worktree |
+| lint-content | 11 | 專案標記與 auto memory 的路徑比對 |
+
+**判斷：** 這台電腦的 bash 是 Cygwin 版，`/tmp` 掛載在 `C:\Users\…\Temp`，同一個資料夾有兩種名字，而原版的測試都放在 `/tmp`。實際使用時，知識庫預設在家目錄，不在這種有別名的位置，所以影響有限。CI 推上去後，會在 GitHub 乾淨的 Ubuntu 與 Windows 機器上確認（目前 CI 設定還在等 GitHub 權限，見回顧文件）。
+
+## 8. 狀態列測試（23 個）
+
+- 位置：`tests/status/*.test.js`，以 `node --test "tests/status/*.test.js"` 執行。
+- 每個測試的目標與反向驗證寫在各檔開頭；28 種弄壞方式的結果在 [tests/status/NEGATIVE_CONTROLS.md](../tests/status/NEGATIVE_CONTROLS.md)。
+- 由子 agent 撰寫，我另外親自重跑，結果同樣是 23/23 通過，並審查了讀取路徑的錯誤處理（每一層都有退路，git 在背景執行）。
+
+## 9. 在真的 Codex 裡的端對端測試
+
+實驗環境：獨立的 `CODEX_HOME`（`%USERPROFILE%\.codex-lab`），從本 repo 的外掛商店安裝，跟使用者平常的 Codex 完全分開。
+
+| 項目 | 結果 | 證據 |
+| --- | --- | --- |
+| 從 repo 的外掛商店安裝兩個外掛 | ✅ | `codex plugin list`：兩者都是 installed, enabled |
+| SessionStart 注入 | ✅ | AI 正確回答知識庫路徑、`<scripts>` 路徑、session id、Git Bash 指令寫法 |
+| 心跳檔 | ✅ | 內容 `{"version":"0.1.0","event":"SessionStart",…}` |
+| 用量（不靠狀態列） | ✅ | `ctx-<sid>` 內容為 `4 475000`（4%，上限 475,000） |
+| 中文提問觸發查詢提醒 | ✅ | Codex session 紀錄檔：中文提問原樣保存，提醒確實注入 1 次 |
+| AI 實際執行 skill 指令（distill 等） | ⏳ 未驗證 | Codex 的 Windows 沙箱在 elevated 模式需要系統管理員核准一次；unelevated 模式下指令會卡住；關掉沙箱則被 Claude Code 的安全機制擋下（D-028） |
+| 外掛的 MCP server 啟動（`${PLUGIN_ROOT}` 代換） | ⏳ 未驗證 | `codex exec` 模式不會啟動 MCP server，用絕對路徑註冊的對照組也一樣；需要在互動畫面確認（D-028） |
+| 狀態列在 Codex 裡顯示 | ✅（實驗 3） | 同一套通訊方式，用絕對路徑註冊時，在使用者的 Codex 畫面正常顯示 |
+
+## 10. 測試過程中發現並修正的產品問題
+
+| 問題 | 怎麼發現的 | 影響 | 修正 |
+| --- | --- | --- | --- |
+| PowerShell 裡的 `bash` 是 WSL | 在 PowerShell 查 `Get-Command bash` | 所有 hook 在 Windows 上都不會執行 | 從 `git.exe` 的位置推算 Git Bash（D-016） |
+| handoff 寫出錯誤的標記檔 | 原版 skill 測試失敗 + repo 裡出現名為 `<state dir>` 的資料夾，裡面有 `handoff-_session_id_` | 自動交接會一直重複要求 | session 開頭注入 session id 和狀態資料夾；守門條件也擋未填的 `<session id>` |
+| 3 個 skill 超過 8 KB | 原版 skill 測試失敗 | 每次載入多吃 context | 對照說明改成一份共用的 `CODEX-NOTES.md` |
+| `show` 把所有設定的來源都顯示成 env | 冒煙測試 | 使用者看不出設定來自哪裡 | 在讀設定之前先記下使用者原本的環境變數 |
+| 測試總入口把每組都判為失敗 | 第一次全套執行 | 結果不可信 | 修正記錄檔名稱（測試組名稱含 `/`） |
