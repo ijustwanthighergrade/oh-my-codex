@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install gawk (Ubuntu ships mawk)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gawk jq
+      - name: Tool versions
+        run: |
+          bash --version | head -1
+          git --version
+          jq --version
+          gawk --version | head -1
+          find --version | head -1
+          node --version
+      - name: Run all tests
+        run: bash tests/run.sh
