@@ -100,6 +100,8 @@ if [ "$IS_WIN" = 1 ]; then
   WB="${W//\//\\}"
   run 'abs C:\' "$WB\\global\\abs4.md"
   assert_eq "0" "$RC" "C:\\ form"
+else
+  skipped 'not Windows: C:/ and C:\ path forms'
 fi
 KBH="$HOME/kbhome"
 OMK_KNOWLEDGE_DIR="$KBH" bash "$INIT" >/dev/null 2>&1
@@ -206,6 +208,8 @@ if [ "$IS_WIN" = 1 ]; then
   run 'prefix upper' "$(printf %s "$UP" | tr a-z A-Z)/global/case2.md"
   assert_eq "0" "$RC" "upper-cased KB prefix"
   assert_eq "global/case2.md" "$(git -C "$KB" show --name-only --format= HEAD | tr -d '\r')" "name under correct relative path (prefix)"
+else
+  skipped 'not Windows: the whole test'
 fi
 end_test
 
@@ -283,6 +287,8 @@ if MSYS=winsymlinks:nativestrict ln -s ../../projects/real/r.md "$KB/global/link
     run 'dir symlink' projects/real-link
     assert_eq "0" "$RC" "symlink to a directory"
     grep -qF 'empty directory' "$T/out" && { echo "    FAIL: symlink to dir dropped as empty" >&2; TEST_FAILED=1; }
+  else
+    skipped 'a symlink to a directory cannot be created here'
   fi
 else
   echo "    (symlinks cannot be created here; skipped)"

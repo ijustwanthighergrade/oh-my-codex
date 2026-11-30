@@ -145,6 +145,8 @@ if [ "$IS_WIN" = 1 ]; then
   W="$(cd "$CWD" && pwd -W)"
   assert_eq "$(res "$AM")" "$(pcall omk_auto_memory_for_cwd "$W")" "C:/ form"
   assert_eq "$(res "$AM")" "$(pcall omk_auto_memory_for_cwd "$(printf %s "$W" | tr / '\\')")" "backslash form"
+else
+  skipped 'not Windows: the whole test'
 fi
 end_test
 
@@ -164,6 +166,8 @@ if [ "$IS_WIN" = 1 ]; then
   e="$(enc "$LC")"; lc="$(printf %s "${e:0:1}" | tr A-Z a-z)${e:1}"
   mkmem "$LC" "$lc"; echo "Lowerdrive" > "$AM/n.md"
   run "$LC" Lowerdrive; assert_has "$T/out" "n.md:1" "found via lowercase"
+else
+  skipped 'not Windows: the whole test'
 fi
 end_test
 
@@ -243,10 +247,14 @@ if [ "$IS_WIN" = 1 ]; then
   WC="$(nat "$CLAUDE_CONFIG_DIR" | tr / '\\')"
   (cd "$NM" && OMX_HOME="$WC" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "backslash CLAUDE_CONFIG_DIR"
   (cd "$NM" && OMK_AUTO_MEMORY_GLOB="$WC\\projects\\*\\memory" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "backslash glob"
+else
+  skipped 'not Windows: backslash memory dir, config dir and glob'
 fi
 (cd "$NM" && OMK_AUTO_MEMORY_GLOB="$CLAUDE_CONFIG_DIR/projects/*/memory/" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "glob trailing slash"
 if [ "$IS_WIN" = 1 ]; then
   (cd "$NM" && OMK_AUTO_MEMORY_GLOB="$WC\projects\*\memory\\" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1; chk "glob trailing backslash"
+else
+  skipped 'not Windows: glob with a trailing backslash'
 fi
 rm -rf "$HOME/amh"; cp -r "$AM" "$HOME/amh"
 (cd "$NM" && OMK_AUTO_MEMORY_DIR="~/amh" OMK_KNOWLEDGE_DIR="$KB" bash "$SEARCH" Normword) > "$T/out" 2>&1

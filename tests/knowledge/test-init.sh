@@ -49,6 +49,8 @@ assert_eq "$LONGD" "$(call omk_resolve_dir "$LONGD/")" "long form with slash"
 if [ "$IS_WIN" = 1 ]; then
   W="$(cd "$D" && pwd -W)"
   assert_eq "$LONGD" "$(call omk_resolve_dir "$W")" "C:/ form of existing dir"
+else
+  skipped 'not Windows: C:/ form of an existing dir'
 fi
 mkdir -p "$D/sp ace/中文"
 assert_eq "$LONGD/sp ace/中文" "$(call omk_resolve_dir "$D/sp ace/中文")" "spaces+CJK existing"
@@ -68,6 +70,8 @@ N="$(call omk_native_path "$D")"
 assert_eq "$(call omk_encode_name "$N")" "$(call omk_encode_path "$D")" "encode_path"
 if [ "$IS_WIN" = 1 ]; then
   case "$N" in [A-Za-z]:/*) ;; *) printf '    FAIL: native path not C:/ form: %s\n' "$N" >&2; TEST_FAILED=1;; esac
+else
+  skipped 'not Windows: native path is in C:/ form'
 fi
 end_test
 
@@ -236,6 +240,8 @@ if [ "$IS_WIN" = 1 ]; then
   WB="${W//\//\\}"
   out="$(runinit "$WB")"
   case "$out" in "already initialized "*) ;; *) printf '    FAIL: C:\\ form: %s\n' "$out" >&2; TEST_FAILED=1;; esac
+else
+  skipped 'not Windows: C:/ and C:\ forms of the KB path'
 fi
 mkdir -p "$HOME/kbhome"
 out="$(runinit '~/kbhome')"

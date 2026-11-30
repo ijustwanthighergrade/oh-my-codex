@@ -146,6 +146,10 @@ start_test() {
   mkdir -p "$OMC_STATE_DIR"
 }
 
+# skipped <what>: call it inside a test when a check cannot run on this machine.
+# The test still counts as passed, so tests/run.sh lists these lines after its summary.
+skipped() { printf '    (skipped: %s)\n' "$1"; }
+
 end_test() {
   if [ "$TEST_FAILED" -eq 0 ]; then
     TESTS_PASSED=$((TESTS_PASSED + 1))
