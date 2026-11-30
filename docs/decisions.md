@@ -116,7 +116,7 @@
 
 - 日期：2026-11-27｜決定者：Claude
 - 背景：Codex 在 Windows 上給 AI 用的 shell 也是 PowerShell。skill 裡的指令是 bash 語法（例如 `VAR=x bash ...`），AI 照抄會失敗，或跑進 WSL。
-- 決定：session-start 注入的說明寫出這台電腦 Git Bash 的完整路徑，要求 AI 用 `& '<Git>/bin/bash.exe' -c '<指令>'` 執行每一行。每個 skill 開頭的對照說明也重述這條規則。
+- 決定：session-start 注入的說明寫出這台電腦 Git Bash 的完整路徑，要求 AI 用 `& '<Git>/bin/bash.exe' -c '<指令>'` 執行每一行（2026-11-30 起只呼叫腳本的指令改用直接呼叫，D-034）。每個 skill 開頭的對照說明也重述這條規則。
 
 ## D-018 知識庫規則改由 SessionStart hook 注入
 
@@ -249,14 +249,18 @@
 - 決定：整個狀態列是一個 `text`，用換行分行，重複的空白改用 U+00A0；警告改成粗體黃字。`validateTree` 只接受 0.172 的元素與屬性。
 - 沒選的做法：偵測版本，新版用 `col`。換行的寫法新舊規格都允許，不需要兩套。
 
-## D-034 （待決定）`mxc` 沙箱裡無法啟動 Git Bash
+## D-034 `mxc` 沙箱裡無法啟動 Git Bash：第一次就請求在沙箱外執行
 
-- 日期：2026-11-30｜決定者：待使用者決定
-- 證據：在 `mxc` 沙箱（`:workspace`）直接執行，`git.exe`、`node`、`jq` 成功；Git for Windows 的 `bash`、`gawk`、`true`、`uname`、`cygpath` 都是 exit 127、沒有輸出；在沙箱外 `true` 成功。失敗的都使用 `msys-2.0.dll`，但為什麼會失敗還沒查。
-- 2026-11-30 15:10 使用者再執行 doctor，Codex 在沙箱裡也試了直接用 bash：指定 Git Bash 時沒有輸出；另一次找到的是 `WindowsAppsash.exe`（WSL），沙箱拒絕啟動（packaged app，`WIN32_ERROR(5)`）。
+- 日期：2026-11-30｜決定者：使用者（選 D），Claude（調查與做法）
+- 證據：在 `mxc` 沙箱（`:workspace`）直接執行，`git.exe`、`node`、`jq` 成功；Git for Windows 的 `bash`、`gawk`、`true`、`uname`、`cygpath` 都是 exit 127、沒有輸出；在沙箱外 `true` 成功。失敗的都使用 `msys-2.0.dll`。
+- 原因：在沙箱裡用 node 啟動，真正的錯誤碼是 `0xC0000142`（DLL 初始化失敗）。核心檔讀得到，工作與暫存資料夾可寫，所以不是檔案權限。用小程式在 `\BaseNamedObjects` 與 `\Sessions\1\BaseNamedObjects` 建立物件資料夾：沙箱外成功，沙箱內 `0xC0000022`（拒絕存取）。Cygwin／MSYS 啟動時要建立這種物件，所以這是最可能的原因；沒有追蹤到它失敗的那一行。這不是我們能修的。
+- 2026-11-30 15:10 使用者再執行 doctor，Codex 在沙箱裡也試了直接用 bash：指定 Git Bash 時沒有輸出；另一次找到的是 `WindowsApps\bash.exe`（WSL），沙箱拒絕啟動（packaged app，`WIN32_ERROR(5)`）。
 - 影響：知識庫的 skill 腳本是 bash，Codex 會要求在沙箱外執行，每次都要使用者同意。hook 不受影響（SessionStart 有寫出心跳檔）。
 - 更正：D-028 寫「`mxc` 可用」，只用 `cmd` 的 echo 驗證過，不足以代表 skill 可用。
-- 選項：(1) 維持現狀，由使用者逐次同意；(2) 把腳本改寫成 Node.js；(3) 查明 `msys-2.0.dll` 失敗的原因。
+- 沙箱內用 node 測：知識庫讀得到、**寫不進去**（EPERM），因為它在工作資料夾外面。所以就算改寫成 Node.js，蒸餾、交接等要寫入的動作預設還是得在沙箱外執行。
+- 決定：(1) 注入的說明與 skill 寫明第一次就請求在沙箱外執行，被拒絕就停下來，不要換別的 shell 再試；(2) 只呼叫腳本的指令改成 `& '<Git>/bin/bash.exe' '<scripts>/X.sh' <參數>`，不再包一層 `-c`，這樣使用者有機會只放行一支腳本，而不是任何 bash 指令；有環境變數或多行的指令仍用 `-c`；(3) README 提醒不要對 `bash.exe -c` 選一律允許。
+- 沒選的做法：改寫成 Node.js（約 2,300 行，只有只讀的動作受惠，且難跟上原版）；維持現狀（實測試三次、1 分 40 秒才成功）；替使用者寫好放行規則（授權應該由使用者自己決定）。
+- 還沒在真 Codex 驗證：AI 是否真的第一次就請求。
 
 ## D-035 狀態列的每一條都加上標籤
 

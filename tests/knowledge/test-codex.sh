@@ -280,4 +280,38 @@ case "${OSTYPE:-}" in
 esac
 end_test
 
+# GOAL: the session note's command form works as written. On Windows an agent in
+# PowerShell must reach Git Bash (not WSL) with UTF-8 arguments intact, by calling
+# the script directly (so one script can be allowed, not all of bash), and is told
+# to ask for running outside the sandbox at once (D-034). Elsewhere the note says
+# nothing about sandboxes.
+# NEGATIVE CONTROL: name a bare bash in the note -> PowerShell starts WSL; put the
+# direct form back to -c -> no direct form; drop the "outside the sandbox" text.
+start_test "the session note's script call works from PowerShell; sandbox advice only on Windows"
+reset_conf; make_kb
+mkdir -p "$KB/global"; printf '# 甲乙丙測試頁\n\n關鍵詞：甲乙丙 丁戊\n' > "$KB/global/zh-page.md"
+c="$(ctx_of "$(session_start)")"
+case "${OSTYPE:-}" in
+  msys*|cygwin*)
+    case "$c" in *"outside the sandbox on the first attempt"*) ;; *) fail "no sandbox advice: $c" ;; esac
+    form="$(printf '%s' "$c" | grep -oE "& '[^']+' '<scripts>/X\.sh'" | head -1)"
+    [ -n "$form" ] || fail "no direct script form in the note: $c"
+    if [ -n "$form" ] && command -v powershell.exe >/dev/null 2>&1; then
+      scripts="$(printf '%s' "$c" | grep -oE '\(<scripts>\): [^ ]+/scripts' | head -1)"; scripts="${scripts#*: }"
+      cmd="${form//<scripts>/$scripts}"; cmd="${cmd/X.sh/search.sh} '甲乙丙 丁戊'"
+      ps="$(command -v powershell.exe)"
+      winpath="$("$ps" -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')" | tr -d '\r')"
+      upath="$(cygpath -p -u "$winpath" 2>/dev/null)"; [ -n "$upath" ] || fail "could not read the Windows PATH"
+      out="$(PATH="$upath" "$ps" -NoProfile -Command "$cmd" 2>&1)"
+      case "$out" in *zh-page.md*) ;; *) fail "PowerShell: $cmd -> $out" ;; esac
+    else
+      skipped 'powershell.exe not found: running the form'
+    fi ;;
+  *)
+    case "$c" in *sandbox*) fail "sandbox advice outside Windows: $c" ;; esac
+    case "$c" in *"run them as they are in the shell"*) ;; *) fail "command form missing: $c" ;; esac
+    skipped 'not Windows: the Git Bash form' ;;
+esac
+end_test
+
 print_summary

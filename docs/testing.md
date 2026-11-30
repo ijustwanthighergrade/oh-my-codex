@@ -45,6 +45,8 @@ node tools/negative-controls.js      # 反向驗證（約 7 分鐘）
 
 CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46350129243)（commit `1efdd54`）。
 
+之後：CI [執行 46372653984](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46372653984)（commit `ca5455d`）兩台都通過，狀態列增為 31 個。D-034 再新增 1 個 knowledge/codex 測試（15 個），本機通過，尚未經過 CI。
+
 **結論：** CI 的 Ubuntu 與 Windows 全部通過。本機在 `TMPDIR` 為 `/tmp` 時有 17 個失敗，2026-11-27 在「原封不動匯入的原版」上也有同樣的 17 個，不是移植造成的。
 
 ### 跳過的檢查
@@ -100,6 +102,9 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | doctor: hooks check compares the heartbeat with the installed version | 版本比較方向寫反 | `scripts/doctor.sh` | 測試失敗 ✓（測得到） |
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | 手改 hooks.json | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
 | Windows: the PowerShell launcher runs Git Bash and keeps UTF-8 intact | Windows 啟動指令只寫 bash（會叫到 WSL） | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
+| the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 注入的指令寫法只寫 bash（會叫到 WSL） | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
+| the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 只剩 bash -c 的寫法 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
+| the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 不提醒直接請求在沙箱外執行 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | skill 裡殘留 Claude 專屬的 ${CLAUDE_SESSION_ID} | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
 | handoff step 4: marker gets max(r, c); 0 only when both invalid | handoff 守門條件沒擋未填的 <session id> | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
 
@@ -174,7 +179,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 中文提問觸發查詢提醒 | ✅ | Codex session 紀錄檔：中文提問原樣保存，提醒確實注入 1 次 |
 | AI 實際執行 skill 指令 | ⚠️ 只在沙箱外成功 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn；15:12 再執行一次，結果相同。`mxc` 裡 Git Bash 無法啟動（D-034）。distill 等其他 skill 還沒驗證 |
 | 外掛的 MCP server 啟動 | ✅（2026-11-30 修正後） | 原寫法 `${PLUGIN_ROOT}` 不會被代換，無法啟動（D-032）。修正後使用者能在 `/statusline` 選到 oh-my-status |
-| 狀態列在 Codex 裡顯示 | ✅（2026-11-30 修正後） | 更正：實驗 3 顯示的是實驗用的程式，不是這個外掛。外掛送的內容被 Codex 0.172.0 拒收（`Read(Tree)`）。修正後，用虛擬終端機執行真的 Codex，6 種版型和 hook 警告都正常顯示（D-033）。使用者的畫面也正常顯示模型、資料夾、分支與兩個額度（`default` 版型）；context 在第一次提問前是 `?`，提問後的數字還沒確認。一開始圖示因沒有 Nerd Font 顯示為 `�`；改用 emoji 後，使用者的畫面確認 👤📁🌿、標籤與細線都正常（截圖：images/statusline.png） |
+| 狀態列在 Codex 裡顯示 | ✅（2026-11-30 修正後） | 更正：實驗 3 顯示的是實驗用的程式，不是這個外掛。外掛送的內容被 Codex 0.172.0 拒收（`Read(Tree)`）。修正後，用虛擬終端機執行真的 Codex，6 種版型和 hook 警告都正常顯示（D-033）。使用者的畫面也正常顯示模型、資料夾、分支與兩個額度（`default` 版型）；context 在第一次提問前是 `?`，提問後變成 `2%`。一開始圖示因沒有 Nerd Font 顯示為 `�`；改用 emoji 後，使用者的畫面確認 👤📁🌿、標籤與細線都正常（截圖：images/statusline.png） |
 
 ## 10. 測試過程中發現並修正的產品問題
 

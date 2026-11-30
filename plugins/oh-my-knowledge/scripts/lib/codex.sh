@@ -21,13 +21,16 @@ _omk_plugin_root_into() {
 # _omk_bash_cmd_into <outvar>: how the agent must start bash to run our scripts.
 # On Windows the agent's shell is PowerShell, where a bare `bash` is usually the
 # WSL launcher, so we name Git Bash's own launcher (<git root>/bin/bash.exe sets
-# up PATH for gawk, find, ...). Decision D-017.
+# up PATH for gawk, find, ...). Decision D-017. Plain script calls skip `-c`, so a
+# user can allow one script without allowing every bash command; and Git Bash
+# cannot start inside the mxc sandbox, so the agent asks once instead of failing
+# several ways first. Decision D-034.
 _omk_bash_cmd_into() {
   local _g
   case "${OSTYPE:-}" in
     msys*|cygwin*)
       if _g="$(cygpath -m / 2>/dev/null)" && _g="${_g%/}" && [ -n "$_g" ] && [ -f "$_g/bin/bash.exe" ]; then
-        printf -v "$1" "run each one through Git Bash: & '%s/bin/bash.exe' -c '<command>' (inside the single quotes write each ' as ''; never a bare bash on Windows: that is WSL)" "$_g"
+        printf -v "$1" "run each one through Git Bash, never a bare bash (on Windows that is WSL). A line that is only a script call, bash \"<scripts>/X.sh\" and its arguments: & '%s/bin/bash.exe' '<scripts>/X.sh' <arguments>. Any other line: & '%s/bin/bash.exe' -c '<command>' (inside the single quotes write each ' as ''). Git Bash cannot start inside Codex's Windows mxc sandbox: if commands are sandboxed, run the line by itself and ask to run it outside the sandbox on the first attempt; if that is refused, tell the user and stop, do not try another shell" "$_g" "$_g"
         return 0
       fi ;;
   esac

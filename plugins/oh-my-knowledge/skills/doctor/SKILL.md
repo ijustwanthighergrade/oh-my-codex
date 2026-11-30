@@ -5,7 +5,7 @@ description: Use when oh-my-knowledge seems not to work in Codex — no knowledg
 
 # oh-my-knowledge doctor
 
-`<scripts>` is the folder named in the oh-my-knowledge session-start note; when this session has no such note (a common symptom), it is the `scripts` folder two levels above this file. The command is a bash command line: on Windows run it through Git Bash (`& '<Git folder>/bin/bash.exe' -c '<command>'`), never a bare `bash` in PowerShell, which starts WSL.
+`<scripts>` is the folder named in the oh-my-knowledge session-start note; when this session has no such note (a common symptom), it is the `scripts` folder two levels above this file. The command is a bash command line: on Windows run it through Git Bash (`& '<Git folder>/bin/bash.exe' '<scripts>/doctor.sh' '<working directory>'`), never a bare `bash` in PowerShell, which starts WSL. Git Bash cannot start inside the Windows `mxc` sandbox: if commands are sandboxed, run this line by itself and ask to run it outside the sandbox on the first attempt; if the user refuses, stop and say so.
 
 ```bash
 bash "<scripts>/doctor.sh" "<this session's working directory>"

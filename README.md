@@ -155,7 +155,7 @@ Change them through the skills above, which check the values first. Both follow 
 | The menu says `Unavailable` | That provider cannot be used right now. Choose **oh-my-status**, or **Default status line** for the built-in one |
 | The knowledge base does nothing, or `Failed` after an upgrade | Trust the hooks again in `/hooks`, then run `$oh-my-knowledge:doctor` in a new session |
 | Windows: `windows sandbox failed` | Start with Windows' own isolation: `codex.cmd -c windows.sandbox=mxc`. No administrator needed; requires a recent Windows 11 24H2/25H2 build, see the [official page](https://learn.chatgpt.com/docs/windows/windows-sandbox) |
-| Windows: a knowledge base skill asks to run outside the sandbox | Current limit: Git Bash cannot start inside the `mxc` sandbox, and the knowledge base scripts need it. Check that the command is an `oh-my-knowledge` script before you approve; if you decline, that action does not run |
+| Windows: a knowledge base skill asks to run outside the sandbox | Current limit: Git Bash cannot start inside the `mxc` sandbox, and the knowledge base scripts need it. Check that the command is an `oh-my-knowledge` script before you approve; if you decline, that action does not run. **Never choose "always allow" for a command that starts with `bash.exe -c`**: that allows any command |
 | Windows: `codex` is blocked by the execution policy | Type `codex.cmd` |
 | Icons show as `�` or boxes | Your terminal is not using a Nerd Font. Set `SHOW_ICONS` to `false` in `status.conf` |
 
