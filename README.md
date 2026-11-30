@@ -7,6 +7,8 @@
 
 <p align="center">English | <a href="README.zh-TW.md">繁體中文</a></p>
 
+<p align="center">Version <strong>0.2.0</strong> (not released yet) · verified with Codex CLI 0.172.0</p>
+
 ---
 
 ## What is this?
@@ -174,7 +176,7 @@ This is a Codex port of [oh-my-claude](https://github.com/sw-willie-wu/oh-my-cla
 
 - **Automatic handoff without a statusline**: a hook reads Codex's own token counts.
 - **Native Windows**: every hook finds Git Bash itself, and UTF-8 survives.
-- **Context restored after `/compact`**: Codex fires no session-start event after a manual compaction.
+- **Context restored after `/compact`**: the knowledge-base note and project progress are given again.
 - **Hooks that stop are noticed**: a heartbeat lets the statusline and doctor tell you.
 - **Secret check before committing.**
 - **One knowledge base for Claude Code and Codex**: each commit names the tool that wrote it.

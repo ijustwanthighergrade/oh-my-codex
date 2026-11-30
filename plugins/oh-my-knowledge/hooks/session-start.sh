@@ -38,6 +38,8 @@ case "$source_" in
       san="${sid//[^A-Za-z0-9_-]/_}"
       # New window: drop the handoff marker and the now-stale usage reading.
       rm -f "$OMC_STATE_DIR/handoff-$san" "$OMC_STATE_DIR/ctx-$san" 2>/dev/null
+      # oh-my-codex: this run injects everything, so the next prompt must not (D-038).
+      rm -f "$OMC_STATE_DIR/compact-$san" 2>/dev/null
     fi ;;
 esac
 case "$source_" in

@@ -3,8 +3,8 @@
 # answering a problem/diagnostic-style question. Never breaks the session:
 # any internal error or missing jq -> exit 0 silently. bash 3.2 compatible.
 # oh-my-codex additions: (1) after a compaction (compact-<sid> marker left by
-# post-compact.sh) re-inject what session-start.sh injects, because Codex fires
-# no SessionStart after a manual compaction (decision D-010); (2) extra trigger
+# post-compact.sh) re-inject what session-start.sh injects, unless Codex already ran
+# SessionStart for the compaction, which clears the marker (D-010, D-038); (2) extra trigger
 # words from LOOKUP_REMINDER_WORDS in knowledge.conf (comma-separated, literal).
 case "${BASH_SOURCE[0]}" in */*) HOOK_DIR="${BASH_SOURCE[0]%/*}" ;; *) HOOK_DIR=. ;; esac
 # shellcheck source=../scripts/lib/common.sh

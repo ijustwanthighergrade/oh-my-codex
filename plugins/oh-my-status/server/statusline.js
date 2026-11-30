@@ -12,7 +12,7 @@ const { createGitInfo } = require('./git');
 const { createHeartbeatCheck } = require('./heartbeat');
 const { createAccount } = require('./account');
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const URI = 'ui://oh-my-status/footer';
 const STATE_KEY = 'com.openai/codex-statusline-state';
 

@@ -101,6 +101,8 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | conf.sh: invalid input writes nothing; valid input keeps the rest | 不合法的值也寫入 | `scripts/conf.sh` | 測試失敗 ✓（測得到） |
 | doctor: hooks check compares the heartbeat with the installed version | 版本比較方向寫反 | `scripts/doctor.sh` | 測試失敗 ✓（測得到） |
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | 手改 hooks.json | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
+| after /compact a SessionStart(compact) is not repeated by the next prompt（2026-11-30 新增，D-038） | 壓縮後 SessionStart 補過，下一則訊息又補一次 | `hooks/session-start.sh` | 測試失敗 ✓（測得到） |
+| after /compact a SessionStart(compact) is not repeated by the next prompt（2026-11-30 新增，D-038） | 任何 SessionStart 都清掉標記 | `hooks/session-start.sh` | 測試失敗 ✓（測得到） |
 | Windows: the PowerShell launcher runs Git Bash and keeps UTF-8 intact | Windows 啟動指令只寫 bash（會叫到 WSL） | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
 | the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 注入的指令寫法只寫 bash（會叫到 WSL） | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
 | the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 只剩 bash -c 的寫法 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
@@ -153,7 +155,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 
 **還不知道的：** CI 的 Windows 為什麼不受影響，沒有查。實際使用時，知識庫預設在家目錄，不在 `/tmp`，所以影響有限。
 
-## 8. 狀態列測試（34 個；2026-11-30 新增 M1、L3、R6～R11、A1～A3，§3 是新增前的結果）
+## 8. 狀態列測試（35 個；2026-11-30 新增 M1、L3、R6～R11、A1～A3、V1，§3 是新增前的結果）
 
 - 位置：`tests/status/*.test.js`，以 `node --test "tests/status/*.test.js"` 執行。
 - M1（`package.test.js`）：照 Codex 的規則啟動 `.mcp.json` 宣告的 server。反向驗證 3 種：用回 `${PLUGIN_ROOT}`、拿掉 `cwd`、拿掉 `env_vars`，都會失敗（D-032）。
@@ -163,6 +165,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 - R8：`fancy` 在 80 欄的最壞情況也放得下（真 Codex 最多顯示 3 行）。反向驗證 1 種，會失敗。
 - R9：名稱的自訂、預設、隱藏與惡意內容；R10：預設不含圖示字元；R11：資料夾與分支都有標示（D-036）。反向驗證：名稱與設定 9 種、標示 7 種，都會失敗。
 - A1～A3（`account.test.js`）：登入帳號名稱（D-037）。用假的 codex 程式測，不會碰到真的帳號。
+- V1（`version.test.js`）：README、兩個外掛與狀態列程式的版本一致。反向驗證 5 種，都會失敗。
 - 這組測試原本全過，真機卻失敗：檢查程式和測試都照同一份錯的規格寫。
 - 每個測試的目標與反向驗證寫在各檔開頭；28 種弄壞方式的結果在 [tests/status/NEGATIVE_CONTROLS.md](../tests/status/NEGATIVE_CONTROLS.md)。
 - 由子 agent 撰寫，我另外親自重跑，結果同樣是 23/23 通過，並審查了讀取路徑的錯誤處理（每一層都有退路，git 在背景執行）。
@@ -181,6 +184,12 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | AI 實際執行 skill 指令 | ⚠️ 只在沙箱外成功 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn；15:12 再執行一次，結果相同。`mxc` 裡 Git Bash 無法啟動（D-034）。distill 等其他 skill 還沒驗證 |
 | 外掛的 MCP server 啟動 | ✅（2026-11-30 修正後） | 原寫法 `${PLUGIN_ROOT}` 不會被代換，無法啟動（D-032）。修正後使用者能在 `/statusline` 選到 oh-my-status |
 | 狀態列在 Codex 裡顯示 | ✅（2026-11-30 修正後） | 更正：實驗 3 顯示的是實驗用的程式，不是這個外掛。外掛送的內容被 Codex 0.172.0 拒收（`Read(Tree)`）。修正後，用虛擬終端機執行真的 Codex，6 種版型和 hook 警告都正常顯示（D-033）。使用者的畫面也正常顯示模型、資料夾、分支與兩個額度（`default` 版型）；context 在第一次提問前是 `?`，提問後變成 `2%`。一開始圖示因沒有 Nerd Font 顯示為 `�`；改用 emoji 後，使用者的畫面確認 👤📁🌿、標籤與細線都正常（截圖：images/statusline.png） |
+| 自訂觸發詞（假模型） | ✅ 2026-11-30 | 沒設定時請求裡沒有提醒；設定「blue whale」後出現 1 次；無關的話不增加 |
+| 自動交接（假模型） | ✅ 2026-11-30 | 用量 1% 不要求；75% 要求 1 次後不重複；97% 再要求 1 次。兩次執行裡有一次晚一輪觸發（已知限制） |
+| hook 失效提醒（假模型） | ✅ 2026-11-30 | 升級後不信任：沒有注入，狀態列顯示「hooks 需重新信任」，doctor 為 fail；重新信任後恢復 |
+| `/compact` 後補回（假模型） | ✅ 2026-11-30 修正後 | 修正前各出現 2 份，修正後 1 份（D-038） |
+
+「假模型」指：真的 Codex 0.172.0 畫面、真的外掛與 hook，模型換成本機照劇本回話的程式，並記錄 Codex 實際送出的內容。驗證的是 hook 的機制，不是 AI 會不會照做。
 
 ## 10. 測試過程中發現並修正的產品問題
 

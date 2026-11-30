@@ -7,6 +7,8 @@
 
 <p align="center"><a href="README.md">English</a> | 繁體中文</p>
 
+<p align="center">版本 <strong>0.2.0</strong>（尚未正式發佈）・在 Codex CLI 0.172.0 驗證</p>
+
 ---
 
 ## 這是什麼？
@@ -192,7 +194,7 @@ codex plugin remove oh-my-knowledge@oh-my-codex
 
 - **不靠狀態列也能自動交接**：直接讀 Codex 回報的 token 數，只裝知識庫也能用。
 - **原生 Windows**：每個 hook 會自己找到 Git Bash，中文不會變亂碼。
-- **`/compact` 之後補回內容**：Codex 手動壓縮後不會觸發「對話開始」事件。
+- **`/compact` 之後補回內容**：壓縮後會再提供一次知識庫說明與專案進度。
 - **hook 失效會被發現**：靠「心跳檔」讓狀態列和 doctor 提醒你。
 - **commit 前檢查機密**。
 - **Claude Code 與 Codex 共用一份知識庫**：每個 commit 會註明是哪個工具寫的。

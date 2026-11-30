@@ -109,7 +109,7 @@ end_test
 
 # GOAL: after a compaction the next prompt gets the start-of-session context back
 # (project memory, re-read instruction), exactly once; the marker and the stale
-# usage are cleared (Codex fires no SessionStart after /compact; D-010).
+# usage are cleared (the fallback for when Codex runs no SessionStart; D-010, D-038).
 # NEGATIVE CONTROL: in lookup-reminder.sh skip the re-injection block -> no memory text.
 start_test "after /compact the next prompt re-injects project memory once"
 reset_conf; make_models
@@ -123,6 +123,25 @@ case "$c" in *"目標：壓縮後要記得"*) ;; *) fail "memory not re-injected
 case "$c" in *"re-read the current-status section"*) ;; *) fail "re-read sentence missing" ;; esac
 [ ! -f "$OMC_STATE_DIR/compact-s1" ] || fail "marker must be consumed"
 assert_eq "" "$(prompt_hook 'ok, continue')" "second prompt: nothing to re-inject"
+end_test
+
+# GOAL: Codex 0.172 runs SessionStart (source compact) before the next model
+# request, so the prompt after a compaction must not inject the same text again
+# (seen twice in a real request; D-038). A SessionStart for startup or another
+# session must not cancel the fallback.
+# NEGATIVE CONTROL: do not clear the marker in session-start.sh -> injected twice;
+# clear it for every source -> the startup check fails.
+start_test "after /compact a SessionStart(compact) is not repeated by the next prompt"
+reset_conf; make_kb
+m="$(memdir)"; printf -- '- phase 7 in progress\n' > "$m/MEMORY.md"
+compacted() { jqn -nc '{session_id:"s1",hook_event_name:"PostCompact",trigger:"manual"}' | bash "$HOOKS/post-compact.sh"; }
+compacted
+case "$(ctx_of "$(session_start compact)")" in *"phase 7 in progress"*) ;; *) fail "SessionStart(compact) must inject" ;; esac
+case "$(ctx_of "$(prompt_hook 'hello there')")" in *"phase 7"*) fail "injected twice" ;; esac
+compacted
+session_start startup >/dev/null
+[ -f "$OMC_STATE_DIR/compact-s1" ] || fail "SessionStart(startup) must leave the marker"
+case "$(ctx_of "$(prompt_hook 'hello there')")" in *"phase 7 in progress"*) ;; *) fail "fallback must still inject" ;; esac
 end_test
 
 # GOAL: SessionStart gives Codex what Claude Code loads on its own: the scripts
