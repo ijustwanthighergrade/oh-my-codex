@@ -59,7 +59,7 @@ function quota(rateLimits, minutes, warnPercent, nowSec) {
   return { pct, reset };
 }
 
-// opts: { warnPercent, nowSec, git, warning }
+// opts: { warnPercent, nowSec, git, warning, user, icons }
 function toView(state, opts = {}) {
   const warnPercent = num(opts.warnPercent) === null ? 80 : opts.warnPercent;
   const nowSec = num(opts.nowSec) === null ? Date.now() / 1000 : opts.nowSec;
@@ -77,6 +77,8 @@ function toView(state, opts = {}) {
   const ctxPct = num(context.used_percentage);
   return {
     model: clip(modelName),
+    user: str(opts.user) ? clip(opts.user.trim(), 24) || null : null,
+    icons: opts.icons === true,
     dir: clip(baseName(workspace.cwd)),
     ctx: ctxPct === null ? null : Math.round(ctxPct),
     five: quota(account.rate_limits, 300, warnPercent, nowSec),

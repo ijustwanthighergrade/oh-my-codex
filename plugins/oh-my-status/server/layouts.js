@@ -3,9 +3,11 @@
 // Ported from oh-my-claude plugins/oh-my-status/layouts/*.sh
 // (https://github.com/sw-willie-wu/oh-my-claude, MIT License,
 // Copyright (c) 2026 sw-willie-wu and oh-my-claude contributors).
-// Changes for Codex: no account segment and no changed-line counts (the Codex
-// snapshot has neither); ahead/behind counts added after the file counts;
-// every layout shows the quota reset countdown; an unknown percentage is "?".
+// Changes for Codex: the account segment shows the computer's login name or
+// USER_NAME, and there are no changed-line counts (the Codex snapshot has
+// neither); Nerd Font icons are off unless SHOW_ICONS=true (D-036); ahead/behind counts added after the file counts;
+// every layout shows the quota reset countdown; an unknown percentage is "?";
+// every meter has a label (upstream default and minimal have none, D-035).
 //
 // Each layout takes the view from snapshot.js and returns view lines (see
 // tree.js). Colours are theme keys; tree.js resolves them to #RRGGBB.
@@ -15,6 +17,12 @@ const BRANCH_ICON = '';   // Nerd Font / Powerline branch
 const ARROW = '';         // Powerline arrow
 
 const part = (t, c) => ({ t, c });
+// Say what a segment is: an emoji, or a Nerd Font icon with SHOW_ICONS=true.
+const person = (v) => glue(`👤 ${v.user}`);
+const folder = (v) => `${glue(`${v.icons ? FOLDER_ICON : '📁'} `)}${v.dir}`;
+const branch = (v) => `${glue(`${v.icons ? BRANCH_ICON : '🌿'} `)}${v.git.branch}`;
+// A label, its bar and its value must not be split over two lines (U+00A0 does not wrap).
+const glue = (t) => t.replace(/ /g, '\u00a0');
 
 function pctColor(p) {
   if (p === null || p === undefined) return 'subtext';
@@ -31,7 +39,8 @@ function barString(p, width, fill, empty) {
   return fill.repeat(filled) + empty.repeat(width - filled);
 }
 
-// The quota meters to draw, in order: [label, value-or-null]. ctx always shows.
+// The meters to draw, in order: [label, percent-or-null, quota]. ctx always shows.
+// Labels stay within three characters: the footer is short of space (D-035).
 function meters(v) {
   const list = [['ctx', v.ctx, null]];
   if (v.five) list.push(['5h', v.five.pct, v.five]);
@@ -54,29 +63,32 @@ function gitCounts(git, words) {
 
 function hasBranch(v) { return Boolean(v.git && v.git.branch); }
 
-// Line 1: model @ dir | branch +A ~M -D;  Line 2: three progress bars.
+// Line 1: model @ dir | branch +A ~M -D;  Line 2: three labelled thin progress bars.
 function layoutDefault(v) {
   const l1 = [part(v.model, 'primary')];
-  if (v.dir) l1.push(part(' '), part(`${FOLDER_ICON} ${v.dir}`, 'secondary'));
+  if (v.user) l1.push(part(' | '), part(person(v), 'subtext'));
+  if (v.dir) l1.push(part(' | '), part(folder(v), 'secondary'));
   if (hasBranch(v)) {
-    l1.push(part(' | '), part(`${BRANCH_ICON} ${v.git.branch}`, 'accent'));
+    l1.push(part(' | '), part(branch(v), 'accent'));
     for (const [t, c] of gitCounts(v.git)) l1.push(part(' '), part(t, c));
   }
   const l2 = [];
-  meters(v).forEach(([, p, q], i) => {
+  meters(v).forEach(([label, p, q], i) => {
     if (i > 0) l2.push(part('  '));
-    l2.push(part(barString(p, 15, '█', '░'), pctColor(p)), part(` ${pctText(p)}${suffix(q)}`));
+    l2.push(part(glue(`${label} `), 'subtext'), part(barString(p, 10, '━', '─'), pctColor(p)), part(glue(` ${pctText(p)}${suffix(q)}`)));
   });
   return [l1, l2];
 }
 
-// Line 1: model · dir;  Line 2: git details;  Line 3: labelled meters.
+// Line 1: model · dir;  Line 2: git details;  Line 3: labelled meters. Codex shows
+// three lines at most, so line 3 must fit 80 columns.
 function layoutFancy(v) {
   const l1 = [part(v.model, 'primary')];
-  if (v.dir) l1.push(part(' '), part('·', 'subtext'), part(' '), part(`${FOLDER_ICON} ${v.dir}`, 'secondary'));
+  if (v.user) l1.push(part(' '), part('·', 'subtext'), part(' '), part(person(v), 'subtext'));
+  if (v.dir) l1.push(part(' '), part('·', 'subtext'), part(' '), part(folder(v), 'secondary'));
   const lines = [l1];
   if (hasBranch(v)) {
-    const l2 = [part(`${BRANCH_ICON} ${v.git.branch}`, 'accent')];
+    const l2 = [part(branch(v), 'accent')];
     const counts = gitCounts(v.git, true);
     if (counts.length) {
       l2.push(part(' '), part('│', 'subtext'));
@@ -87,51 +99,55 @@ function layoutFancy(v) {
   const l3 = [];
   meters(v).forEach(([label, p, q], i) => {
     if (i > 0) l3.push(part('  '));
-    l3.push(part(`${i > 0 ? ' ' : ''}${label} `, 'subtext'),
-      part(barString(p, 12, '━', '╌'), pctColor(p)), part(` ${pctText(p)}${suffix(q)}`));
+    l3.push(part(glue(`${label} `), 'subtext'),
+      part(barString(p, 10, '━', '╌'), pctColor(p)), part(glue(` ${pctText(p)}${suffix(q)}`)));
   });
   lines.push(l3);
   return lines;
 }
 
-// One compact line: model | dir | branch changes | ctx% 5h% 7d%
+// One compact line: model | dir | branch changes | ctx:% 5h:% 7d:%
 function layoutMinimal(v) {
   const l = [part(v.model, 'primary')];
-  if (v.dir) l.push(part(' '), part('|', 'subtext'), part(' '), part(v.dir, 'secondary'));
+  if (v.user) l.push(part(' '), part('|', 'subtext'), part(' '), part(person(v), 'subtext'));
+  if (v.dir) l.push(part(' '), part('|', 'subtext'), part(' '), part(folder(v), 'secondary'));
   if (hasBranch(v)) {
-    l.push(part(' '), part('|', 'subtext'), part(' '), part(v.git.branch, 'accent'));
+    l.push(part(' '), part('|', 'subtext'), part(' '), part(branch(v), 'accent'));
     const counts = gitCounts(v.git).map(([t]) => t);
     if (counts.length) l.push(part(' '), part(counts.join(' '), 'yellow'));
   }
   l.push(part(' '), part('|', 'subtext'));
-  for (const [, p, q] of meters(v)) l.push(part(' '), part(`${pctText(p)}${suffix(q)}`, pctColor(p)));
+  for (const [label, p, q] of meters(v)) l.push(part(' '), part(`${label}:${pctText(p)}${suffix(q)}`, pctColor(p)));
   return [l];
 }
 
 // Band-inspired: ★ model ♪ dir │ branch stats;  musical usage bars.
 function layoutMygo(v) {
   const l1 = [part(`★ ${v.model}`, 'primary')];
-  if (v.dir) l1.push(part(' '), part('♪', 'subtext'), part(' '), part(v.dir, 'secondary'));
+  if (v.user) l1.push(part(' '), part('♪', 'subtext'), part(' '), part(person(v), 'subtext'));
+  if (v.dir) l1.push(part(' '), part('♪', 'subtext'), part(' '), part(folder(v), 'secondary'));
   if (hasBranch(v)) {
-    l1.push(part(' '), part('│', 'subtext'), part(' '), part(`${BRANCH_ICON} ${v.git.branch}`, 'accent'));
+    l1.push(part(' '), part('│', 'subtext'), part(' '), part(branch(v), 'accent'));
     for (const [t, c] of gitCounts(v.git)) l1.push(part(' '), part(t, c));
   }
   const l2 = [];
   meters(v).forEach(([label, p, q], i) => {
     if (i > 0) l2.push(part('  '));
-    l2.push(part(label, 'subtext'), part(' '),
-      part(barString(p, 12, '♩', '·'), pctColor(p)), part(` ${pctText(p)}${suffix(q)}`));
+    l2.push(part(glue(`${label} `), 'subtext'),
+      part(barString(p, 10, '♩', '·'), pctColor(p)), part(glue(` ${pctText(p)}${suffix(q)}`)));
   });
   return [l1, l2];
 }
 
-// Powerline arrows between segments (needs a Nerd Font).
+// Arrows between segments (Powerline arrows with SHOW_ICONS, else ">").
 function layoutPowerline(v) {
-  const l = [part(` ${v.model} `, 'primary'), part(ARROW, 'primary'), part(' ')];
-  if (v.dir) l.push(part(` ${v.dir} `, 'secondary'), part(ARROW, 'secondary'), part(' '));
+  const arrow = v.icons ? ARROW : '>';
+  const l = [part(` ${v.model} `, 'primary'), part(arrow, 'primary'), part(' ')];
+  if (v.user) l.push(part(` ${person(v)} `, 'subtext'), part(arrow, 'subtext'), part(' '));
+  if (v.dir) l.push(part(` ${folder(v)} `, 'secondary'), part(arrow, 'secondary'), part(' '));
   if (hasBranch(v)) {
-    const seg = [`${BRANCH_ICON} ${v.git.branch}`, ...gitCounts(v.git).map(([t]) => t)].join(' ');
-    l.push(part(` ${seg} `, 'accent'), part(ARROW, 'accent'), part(' '));
+    const seg = [branch(v), ...gitCounts(v.git).map(([t]) => t)].join(' ');
+    l.push(part(` ${seg} `, 'accent'), part(arrow, 'accent'), part(' '));
   }
   const stats = meters(v).map(([label, p, q]) => `${label}:${pctText(p)}${suffix(q)}`).join(' ');
   l.push(part(` ${stats} `, pctColor(v.ctx)));
@@ -141,9 +157,10 @@ function layoutPowerline(v) {
 // Plain text, no Nerd Font icons.
 function layoutPure(v) {
   const l = [part(v.model, 'primary')];
-  if (v.dir) l.push(part('  '), part(v.dir, 'secondary'));
+  if (v.user) l.push(part('  '), part(`user:${v.user}`, 'subtext'));
+  if (v.dir) l.push(part('  '), part(`dir:${v.dir}`, 'secondary'));
   if (hasBranch(v)) {
-    l.push(part('  '), part(`(${v.git.branch})`, 'accent'));
+    l.push(part('  '), part(`git:${v.git.branch}`, 'accent'));
     for (const [t, c] of gitCounts(v.git)) l.push(part(' '), part(t, c));
   }
   for (const [label, p, q] of meters(v)) l.push(part('  '), part(`${label}:${pctText(p)}${suffix(q)}`, pctColor(p)));
@@ -151,12 +168,12 @@ function layoutPure(v) {
 }
 
 const LAYOUTS = {
-  default: { describe: 'two lines with icons and progress bars', render: layoutDefault },
+  default: { describe: 'two lines with progress bars', render: layoutDefault },
   fancy: { describe: 'three lines, detailed', render: layoutFancy },
   minimal: { describe: 'single compact line', render: layoutMinimal },
   mygo: { describe: 'band-inspired, musical separators', render: layoutMygo },
-  powerline: { describe: 'arrow separators (needs a Nerd Font)', render: layoutPowerline },
-  pure: { describe: 'plain text, no Nerd Font needed', render: layoutPure },
+  powerline: { describe: 'arrow separators', render: layoutPowerline },
+  pure: { describe: 'plain text', render: layoutPure },
 };
 const LAYOUT_NAMES = Object.keys(LAYOUTS);
 

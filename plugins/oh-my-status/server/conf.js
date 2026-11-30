@@ -12,6 +12,9 @@ const DEFAULTS = Object.freeze({
   LAYOUT: 'default',
   SHOW_QUOTA: true,
   SHOW_GIT: true,
+  SHOW_USER: true,
+  USER_NAME: '',
+  SHOW_ICONS: false,
   QUOTA_WARN_PERCENT: 80,
 });
 
@@ -25,6 +28,11 @@ LAYOUT=${DEFAULTS.LAYOUT}
 SHOW_QUOTA=true
 # Show git branch and file counts.
 SHOW_GIT=true
+# Show your name after the model. Empty USER_NAME = this computer's login name.
+SHOW_USER=true
+USER_NAME=""
+# Nerd Font icons. Without such a font in the terminal they show as boxes.
+SHOW_ICONS=false
 # Show the quota reset countdown once a window is used above this percent.
 QUOTA_WARN_PERCENT=80
 `;
@@ -53,7 +61,8 @@ function parseConf(text) {
   const out = { ...DEFAULTS };
   if (raw.THEME !== undefined && Object.prototype.hasOwnProperty.call(THEMES, raw.THEME)) out.THEME = raw.THEME;
   if (raw.LAYOUT !== undefined && Object.prototype.hasOwnProperty.call(LAYOUTS, raw.LAYOUT)) out.LAYOUT = raw.LAYOUT;
-  for (const k of ['SHOW_QUOTA', 'SHOW_GIT']) {
+  if (raw.USER_NAME !== undefined) out.USER_NAME = raw.USER_NAME;
+  for (const k of ['SHOW_QUOTA', 'SHOW_GIT', 'SHOW_USER', 'SHOW_ICONS']) {
     if (raw[k] !== undefined) {
       const b = parseBool(raw[k]);
       if (b !== undefined) out[k] = b;

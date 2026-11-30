@@ -33,11 +33,11 @@ const REAL_SNAPSHOT = {
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
-// All text in a UI tree, in order.
+// All text in a UI tree, in order (U+00A0 is how the tree keeps repeated spaces).
 function treeText(tree) {
   if (tree === null || tree === undefined) return '';
-  if (typeof tree === 'string') return tree;
-  return (tree.children || []).map(treeText).join(tree.type === 'col' ? '\n' : '');
+  if (typeof tree === 'string') return tree.replace(/\u00a0/g, ' ');
+  return (tree.children || []).map(treeText).join('');
 }
 
 function readRequest(id, state, uri = 'ui://oh-my-status/footer') {

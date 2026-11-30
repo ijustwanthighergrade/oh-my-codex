@@ -1,11 +1,17 @@
 'use strict';
 // Snapshot -> UI tree. Never throws: Codex stops polling after any error, so
 // every failure becomes a short plain string instead.
+const os = require('os');
 const { THEMES } = require('./themes');
 const { LAYOUTS } = require('./layouts');
 const { toView } = require('./snapshot');
 const { toTree, plainText, validateTree } = require('./tree');
 const { DEFAULTS } = require('./conf');
+
+// The login name of this computer; the Codex snapshot has no user name.
+function loginName() {
+  try { return os.userInfo().username; } catch { return null; }
+}
 
 // Build the tree without the safety net (used by tests and by renderSafe).
 function buildTree(state, settings = DEFAULTS, extras = {}) {
@@ -13,6 +19,8 @@ function buildTree(state, settings = DEFAULTS, extras = {}) {
     warnPercent: settings.QUOTA_WARN_PERCENT,
     nowSec: extras.nowSec,
     git: settings.SHOW_GIT ? extras.git : null,
+    user: settings.SHOW_USER ? settings.USER_NAME || loginName() : null,
+    icons: settings.SHOW_ICONS,
   });
   if (!settings.SHOW_QUOTA) { view.five = null; view.week = null; }
   const theme = THEMES[settings.THEME] || THEMES[DEFAULTS.THEME];

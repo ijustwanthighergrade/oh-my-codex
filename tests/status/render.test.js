@@ -126,3 +126,104 @@ test('R5b server answers a read with a string even when render throws', () => {
   assert.strictEqual(typeof tree, 'string');
   assert.match(tree, /kaput/);
 });
+
+// R6 every meter has a label in every layout
+//   GOAL: a bar or a bare percentage does not say whether it is context or
+//         quota (a user could not tell the three bars apart), so each value
+//         must directly follow its own label.
+//   NEGATIVE CONTROL: in layouts.js remove the label part from layoutDefault
+//         -> fails; remove it from layoutMinimal -> fails; swap the 5h and 7d
+//         labels in meters() -> fails.
+test('R6 every meter has its label in every layout', () => {
+  const state = clone(REAL_SNAPSHOT);
+  state.thread.usage.context.used_percentage = 42;
+  for (const layout of LAYOUT_NAMES) {
+    const t = text(state, { LAYOUT: layout });
+    for (const [label, value] of [['ctx', 42], ['5h', 28], ['7d', 62]]) {
+      assert.match(t, new RegExp(`${label}(:| [^\\w%]+ )${value}%`), `${layout}: ${t}`);
+    }
+  }
+});
+
+// R7 a narrow terminal does not separate a label from its bar and value
+//   GOAL: Codex wraps at ASCII spaces; inside one meter of a multi-line layout
+//         there must be none (seen on the real TUI at 80 columns).
+//   NEGATIVE CONTROL: in layouts.js make glue() return t unchanged -> fails.
+test('R7 a meter never wraps between its label, bar and value', () => {
+  const raw = (el) => (typeof el === 'string' ? el : (el.children || []).map(raw).join(''));
+  const state = clone(REAL_SNAPSHOT);
+  state.account.rate_limits[0].primary_limit = { used_percent: 86, window_minutes: 300, resets_at: NOW + 3600 };
+  for (const layout of ['default', 'fancy', 'mygo']) {
+    const last = raw(buildTree(state, { ...DEFAULTS, LAYOUT: layout }, { nowSec: NOW }).tree).split('\n').pop();
+    assert.strictEqual(last.split(/ /).filter((x) => /\d%/.test(x)).length, 3, layout);
+    for (const want of [/ctx\u00a0.*2%/, /5h\u00a0.*86%\u00a0\(1h0m\)/, /7d\u00a0.*62%/]) {
+      assert.ok(last.split(' ').some((x) => want.test(x)), `${layout}: ${JSON.stringify(last)}`);
+    }
+  }
+});
+
+// R8 the fancy layout's last line fits 80 columns in the worst case
+//   GOAL: Codex 0.172 shows at most three footer lines and cuts the rest with
+//         "…" (seen on the real TUI), and fancy already uses three. Codex
+//         indents the footer by 2, so 78 columns are left.
+//   NEGATIVE CONTROL: in layouts.js make the fancy bar 12 wide -> fails.
+test('R8 fancy fits 80 columns with every value at its longest', () => {
+  const state = clone(REAL_SNAPSHOT);
+  state.thread.usage.context.used_percentage = 100;
+  state.account.rate_limits[0].primary_limit = { used_percent: 100, window_minutes: 300, resets_at: NOW + 4 * 3600 + 59 * 60 };
+  state.account.rate_limits[0].secondary_limit = { used_percent: 100, window_minutes: 10080, resets_at: NOW + 6 * 86400 + 23 * 3600 };
+  const last = text(state, { LAYOUT: 'fancy' }).split('\n').pop();
+  assert.match(last, /4h59m.*6d23h/);
+  assert.ok([...last].length <= 78, `${[...last].length}: ${last}`);
+});
+
+// R9 the user name shows after the model, in every layout, only when wanted
+//   GOAL: SHOW_USER=true shows USER_NAME, or the computer's login name when it
+//         is empty; SHOW_USER=false shows neither; a hostile name (newline,
+//         very long) cannot break the footer.
+//   NEGATIVE CONTROL: in render.js ignore SHOW_USER -> fails; ignore USER_NAME
+//         -> fails; in layouts.js drop the user part of one layout, or the mark -> fails; in
+//         snapshot.js do not clip the user -> fails.
+test('R9 user name: custom, login name, off, hostile', () => {
+  const login = require('os').userInfo().username;
+  for (const layout of LAYOUT_NAMES) {
+    const t = (s) => text(REAL_SNAPSHOT, { LAYOUT: layout, ...s });
+    const custom = t({ USER_NAME: 'Zoë 戴' });
+    assert.ok(custom.indexOf('GPT-6.2-Sol') < custom.indexOf('Zoë 戴') && custom.indexOf('Zoë 戴') < custom.indexOf('ws'), `${layout}: ${custom}`);
+    assert.ok(custom.includes(layout === 'pure' ? 'user:Zoë 戴' : '👤 Zoë 戴'), `${layout}: the name needs a mark: ${custom}`);
+    assert.ok(t({}).includes(login), `${layout}: ${t({})}`);
+    assert.ok(!t({ SHOW_USER: false, USER_NAME: 'Zoë 戴' }).includes('Zoë'), layout);
+    const lines = t({ USER_NAME: 'a' }).split('\n').length;
+    const evil = t({ USER_NAME: `x\n${'y'.repeat(500)}` });
+    assert.strictEqual(evil.split('\n').length, lines, layout);
+    assert.ok(!evil.includes('y'.repeat(30)), layout);
+  }
+});
+
+// R10 no icon-font characters unless SHOW_ICONS=true
+//   GOAL: without a Nerd Font such characters show as a replacement mark (seen
+//         on a user's screen), so the default must contain none in any layout.
+//   NEGATIVE CONTROL: in conf.js make SHOW_ICONS default to true -> fails; in
+//         layouts.js let icon() ignore v.icons -> fails; in powerline always
+//         use ARROW -> fails.
+test('R10 icons only with SHOW_ICONS', () => {
+  const git = { branch: 'feat/x', counts: { add: 1, mod: 1, del: 1, ahead: 1, behind: 1 } };
+  const pua = /[\ue000-\uf8ff]/;
+  for (const layout of LAYOUT_NAMES) {
+    assert.ok(!pua.test(text(REAL_SNAPSHOT, { LAYOUT: layout }, { git })), layout);
+    const on = pua.test(text(REAL_SNAPSHOT, { LAYOUT: layout, SHOW_ICONS: true }, { git }));
+    assert.strictEqual(on, layout !== 'pure', layout);
+  }
+});
+
+// R11 folder and branch say what they are, in every layout
+//   GOAL: a bare "ws" or "main" explains nothing; each is marked with an emoji,
+//         or with dir: / git: in the plain-text layout.
+//   NEGATIVE CONTROL: in layouts.js drop the emoji from folder() -> fails; from
+//         branch() -> fails; drop "dir:" -> fails; drop "git:" -> fails.
+test('R11 folder and branch are marked in every layout', () => {
+  for (const layout of LAYOUT_NAMES) {
+    const t = text(REAL_SNAPSHOT, { LAYOUT: layout }, { git: { branch: 'main', counts: null } });
+    for (const want of layout === 'pure' ? ['dir:ws', 'git:main'] : ['📁 ws', '🌿 main']) assert.ok(t.includes(want), `${layout}: ${t}`);
+  }
+});

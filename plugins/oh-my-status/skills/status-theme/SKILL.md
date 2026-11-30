@@ -20,11 +20,13 @@ description: Switch the oh-my-status statusline theme and/or layout, or list the
 
 ## Layouts
 
-- `default`: two lines with icons and progress bars
+- `default`: two lines with progress bars
 - `fancy`: three lines, detailed
 - `minimal`: single compact line
 - `mygo`: band-inspired, musical separators
-- `powerline`: arrow separators (needs a Nerd Font)
-- `pure`: plain text, no Nerd Font needed
+- `powerline`: arrow separators
+- `pure`: plain text
+
+No layout needs a special font. `SHOW_ICONS=true` in `status.conf` replaces the folder and branch emoji with Nerd Font icons (and the `powerline` arrows); without such a font they show as `�` or boxes. `SHOW_USER=false` hides the name, `USER_NAME="..."` changes it.
 
 Themes: catppuccin, dracula, gruvbox, mygo, nord, onedark, rosepine, solarized, tokyonight.

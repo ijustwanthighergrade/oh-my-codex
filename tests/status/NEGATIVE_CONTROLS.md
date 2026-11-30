@@ -27,6 +27,7 @@ negative control（反向對照）：**故意把程式弄壞，確認測試真�
 |---|---|---|---|---|
 | T1（mcp） | tools/list 剛好宣告一個 statusline 入口，resources/read 回傳一個 JSON UI tree | `statusline.js`：entrypoint 的 `type: 'statusline'` 改成 `'footer'` | fail：`exactly one statusline entrypoint` | pass 1 / fail 0 |
 | T2（mcp） | 未知方法回 JSON-RPC 錯誤、notification 不回覆、亂碼回 parse error，程序都不會掛 | `statusline.js`：`respond()` 的 default 分支改成 `process.exit(1)` | fail：`server exited (code 1) on an unknown method` | pass 1 / fail 0 |
+| M1（package，2026-11-30） | 照 Codex 的規則，`.mcp.json` 宣告的 server 能啟動，而且收得到 `CODEX_HOME` | `.mcp.json`：(1) args 用 `${PLUGIN_ROOT}/server/statusline.js`；(2) 拿掉 `cwd`；(3) 拿掉 `env_vars` | (1)(2) fail：`Cannot find module`；(3) fail：`CODEX_HOME status.conf hides quota` | pass 1 / fail 0 |
 | R1（render） | 用本機實測的真實快照，畫出模型、資料夾、ctx 2%、5h 28%、7d 62%，沒有倒數 | `snapshot.js`：`w.window_minutes === minutes` 改成 `=== minutes * 60` | fail：`missing 5h:28% in: GPT-6.2-Sol ws ctx:2%` | pass 1 / fail 0 |
 | R2（render） | `usage.context` 是空的或不存在時顯示 `?`，不能自己編出 0% | `snapshot.js`：缺值時 `ctx` 改成 `0` | fail：`default: expected "?" in GPT-6.2-Sol  ws ░░░…░ 0% …` | pass 1 / fail 0 |
 | R3（render） | rate limit 是 null、空陣列、不存在、`limit_name` 是 null、`resets_at` 是 null 都不會壞 | `snapshot.js`：`findWindow` 拿掉 `isObj(w) &&` 檢查 | fail：`TypeError: Cannot read properties of null (reading 'window_minutes')` | pass 1 / fail 0 |

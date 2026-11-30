@@ -188,6 +188,7 @@
 - 沒能驗證的部分：
   1. AI 實際執行 skill 指令：這台電腦 Codex 的 Windows 沙箱需要系統管理員核准一次（elevated 模式），headless 執行做不到；改用 unelevated 模式時，指令會卡住。關掉沙箱執行，則被 Claude Code 的安全機制以「削弱監督」為由擋下，所以沒有繞過。
   2. 外掛的 `.mcp.json` 裡 `${PLUGIN_ROOT}` 會不會被代換：`codex exec` 模式不會啟動 MCP server（用絕對路徑註冊的對照組也一樣不會啟動），只有互動畫面會。
+- 2026-11-30 第 2 點的結果：不會被代換，狀態列外掛因此無法啟動，已修正（D-032）。
 - 2026-11-30 更正第 1 點：原因不是「缺系統管理員核准」。實驗環境的沙箱記錄顯示 elevated 設定在 2026-11-27 18:37 就完成了；失敗的是啟動輔助程式，錯誤是「系統找不到指定的路徑」。那個檔案存在，完整路徑 273 個字元，超過 Windows 預設約 260 的上限，且這台電腦沒開啟長路徑支援。這是最可能的原因，但沒有換成短路徑證實。另外，官方推薦的 `mxc` 模式不需要系統管理員，在這台電腦上用 `codex -c windows.sandbox=mxc sandbox` 執行簡單指令通過；完整的 skill 還沒用它驗證。
 - 因應：兩項都列入回顧裡「需要使用者花幾分鐘驗證」的清單。狀態列另外提供已驗證可行的備援方式（用絕對路徑註冊），寫在 `status-setup` skill 裡。
 
@@ -195,6 +196,7 @@
 
 - 日期：2026-11-27｜決定者：Claude
 - `.codex-plugin/plugin.json` 加上 `skills`、`mcpServers` 兩個欄位，`.mcp.json` 用 `${PLUGIN_ROOT}` 指向 server。實驗環境的安裝結果：Codex 接受這份描述檔，`codex mcp list` 也列出 `oh-my-status`。啟動情況見 D-028。
+- 2026-11-30 更正：這個寫法無法啟動，已改掉（D-032）。
 
 ## D-030 CI 設定檔暫時只留在本機
 
@@ -211,3 +213,61 @@
 - 決定：`tests/run.sh` 列出每一項跳過的檢查、所屬測試與原因，包含 `node --test` 的跳過；不出聲的區塊補上 `skipped`。跳過不算失敗，因為 Windows 專用的檢查在 Ubuntu 上本來就不能跑。
 - 沒選的做法：統一改寫原版既有的跳過訊息。會增加跟上游的差異，日後難同步，所以只認它們的格式。
 - `actions/checkout`、`actions/setup-node` 從 v4 升到 v7：v4 用的 Node.js 20 已被 GitHub 淘汰。v5 到 v7 的不相容變更（自動快取、`pull_request_target` 的限制）都不影響這個 repo。
+
+## D-032 狀態列外掛改用 `cwd` 找到 server；README 改成使用者說明
+
+- 日期：2026-11-30｜決定者：使用者（回報問題、要求 README 以使用者為主），Claude（做法）
+- 背景：使用者在 `/statusline` 看不到 oh-my-status。Codex 的記錄是 `Cannot find module '…\ws\${PLUGIN_ROOT}\server\statusline.js'`：`.mcp.json` 裡的 `${PLUGIN_ROOT}` 原樣傳給了 node。
+- 在獨立的 `CODEX_HOME` 用真的 Codex 0.172.0 比較（`app-server` 的 `mcpServerStatus/list`）：
+
+| 寫法 | 有啟動嗎 | 程式收到的 `CODEX_HOME` |
+| --- | --- | --- |
+| args 用 `${PLUGIN_ROOT}/server/…`（原寫法） | 沒有 | – |
+| args 用 `./server/…`，沒有 `cwd` | 沒有 | – |
+| args 用 `./server/…`，`cwd` 為 `.` | 有，`cwd` 是外掛資料夾 | 沒有收到 |
+| 同上，加上 `env_vars` | 有 | 有收到 |
+
+- 決定：採用最後一種。第三種雖然會啟動，但設了 `CODEX_HOME` 的人會讀到 `~/.codex` 的設定。
+- 測試：新增 `tests/status/package.test.js`（M1），照上面的規則啟動 server。它是模仿 Codex，不是執行 Codex；三種寫錯的方式都會讓它失敗。
+- 為什麼之前沒抓到：測試直接指定 server 的路徑，沒有經過 `.mcp.json`；端對端只用絕對路徑註冊過。
+- README：改成安裝、使用、常見問題的順序，並更正 Windows 沙箱的說法（不需要系統管理員，用 `mxc`）。實際截圖等驗證時補上，不用模擬圖代替。
+
+## D-033 狀態列改用 Codex 0.172 真的接受的寫法
+
+- 日期：2026-11-30｜決定者：Claude（修正錯誤）
+- 背景：D-032 修好啟動之後，Codex 仍停用狀態列，記錄是 `failure=Read(Tree)`。原因：我參考的 `statusline.d.ts` 比 0.172.0 新。0.172.0 自己附的那份（`skills/.system/create-statusline`）沒有 `col`、`badge`、`preserveWhitespace`。
+- 用虛擬終端機執行真的 Codex 0.172.0（獨立的 `CODEX_HOME`、假模型），對照組是已知可用的 `row`：
+
+| 內容 | 結果 |
+| --- | --- |
+| `row` + `text`（對照組） | 顯示 |
+| `col`、`badge`、`preserveWhitespace`（各別測） | `Status line failed` |
+| 文字裡的換行 | 顯示成多行 |
+| 連續空白 | 縮成一個 |
+| 連續空白改用 U+00A0 | 保留 |
+
+- 決定：整個狀態列是一個 `text`，用換行分行，重複的空白改用 U+00A0；警告改成粗體黃字。`validateTree` 只接受 0.172 的元素與屬性。
+- 沒選的做法：偵測版本，新版用 `col`。換行的寫法新舊規格都允許，不需要兩套。
+
+## D-034 （待決定）`mxc` 沙箱裡無法啟動 Git Bash
+
+- 日期：2026-11-30｜決定者：待使用者決定
+- 證據：在 `mxc` 沙箱（`:workspace`）直接執行，`git.exe`、`node`、`jq` 成功；Git for Windows 的 `bash`、`gawk`、`true`、`uname`、`cygpath` 都是 exit 127、沒有輸出；在沙箱外 `true` 成功。失敗的都使用 `msys-2.0.dll`，但為什麼會失敗還沒查。
+- 影響：知識庫的 skill 腳本是 bash，Codex 會要求在沙箱外執行，每次都要使用者同意。hook 不受影響（SessionStart 有寫出心跳檔）。
+- 更正：D-028 寫「`mxc` 可用」，只用 `cmd` 的 echo 驗證過，不足以代表 skill 可用。
+- 選項：(1) 維持現狀，由使用者逐次同意；(2) 把腳本改寫成 Node.js；(3) 查明 `msys-2.0.dll` 失敗的原因。
+
+## D-035 狀態列的每一條都加上標籤
+
+- 日期：2026-11-30｜決定者：使用者（指出看不出三條是什麼），Claude（做法）
+- 背景：`default` 與 `minimal` 沿用原版，只畫進度條或百分比，沒有說明是哪一項。
+- 決定：每個版型都用 3 個字以內的標籤 `ctx`、`5h`、`7d`（使用者要求，第一版的 `context`、`5h limit`、`weekly` 太佔空間）。`default` 的條從實心方塊 `█░` 改成細線 `━─`，上下高度變小（使用者要求）。測試 R6 檢查每個數字都緊跟在自己的標籤後面。
+- 沒選的做法：用中文標籤。畫面其他文字是英文，而且 repo 也給英文使用者用。
+- 真 Codex 最多顯示 3 行，其餘截成 `…`。`fancy` 已經用滿 3 行，所以第 3 行在 80 欄內最壞情況也要放得下（測試 R8）。每組「標籤＋條＋數字」用 U+00A0 黏住，換行時不會拆開（測試 R7）。
+
+## D-036 圖示預設關閉；狀態列顯示使用者名稱
+
+- 日期：2026-11-30｜決定者：使用者（同意預設關閉圖示、要求可以顯示人的名稱），Claude（做法）
+- 圖示：沒有 Nerd Font 的終端機會顯示 `�`（使用者的畫面就是這樣），所以 `SHOW_ICONS` 預設 `false`；`powerline` 的箭頭改用 `>`。沒有圖示後，`default` 第一行改用 ` | ` 分隔每一段。
+- 名稱：原版在模型後面有帳號一段，移植時因為 Codex 的資料沒有帳號而拿掉。現在放回同一個位置，內容是 `USER_NAME`，沒設定就用電腦的登入名稱；`SHOW_USER=false` 可以隱藏。名稱前面放 👤，`pure` 寫 `user:`（使用者指出只有名字看不出是什麼）。資料夾與分支同理加上 📁、🌿，`pure` 寫 `dir:`、`git:`；`SHOW_ICONS=true` 時換成 Nerd Font 圖示。名稱只畫在自己的畫面上，不會寫進檔案或送出去。
+- 沒選的做法：讀 Codex 的登入資料（`auth.json`）取得帳號。那個檔案有登入憑證，狀態列不該讀它。

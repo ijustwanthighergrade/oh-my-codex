@@ -148,9 +148,16 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 
 **還不知道的：** CI 的 Windows 為什麼不受影響，沒有查。實際使用時，知識庫預設在家目錄，不在 `/tmp`，所以影響有限。
 
-## 8. 狀態列測試（23 個）
+## 8. 狀態列測試（31 個；2026-11-30 新增 M1、L3、R6～R11，§3 是新增前的結果）
 
 - 位置：`tests/status/*.test.js`，以 `node --test "tests/status/*.test.js"` 執行。
+- M1（`package.test.js`）：照 Codex 的規則啟動 `.mcp.json` 宣告的 server。反向驗證 3 種：用回 `${PLUGIN_ROOT}`、拿掉 `cwd`、拿掉 `env_vars`，都會失敗（D-032）。
+- L3（`limits.test.js`）：間距和換行符合 Codex 0.172 的規則。L2 改為照真 Codex 的反應檢查。反向驗證：L2 三種、L3 兩種、H2 一種，都會失敗（D-033）。
+- R6（`render.test.js`）：每個數字都緊跟在自己的標籤後面（D-035）。反向驗證 3 種，都會失敗。
+- R7：窄畫面換行時，標籤、條和數字不會被拆開。反向驗證 1 種，會失敗。
+- R8：`fancy` 在 80 欄的最壞情況也放得下（真 Codex 最多顯示 3 行）。反向驗證 1 種，會失敗。
+- R9：名稱的自訂、預設、隱藏與惡意內容；R10：預設不含圖示字元；R11：資料夾與分支都有標示（D-036）。反向驗證：名稱與設定 9 種、標示 7 種，都會失敗。
+- 這組測試原本全過，真機卻失敗：檢查程式和測試都照同一份錯的規格寫。
 - 每個測試的目標與反向驗證寫在各檔開頭；28 種弄壞方式的結果在 [tests/status/NEGATIVE_CONTROLS.md](../tests/status/NEGATIVE_CONTROLS.md)。
 - 由子 agent 撰寫，我另外親自重跑，結果同樣是 23/23 通過，並審查了讀取路徑的錯誤處理（每一層都有退路，git 在背景執行）。
 
@@ -165,9 +172,9 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 心跳檔 | ✅ | 內容 `{"version":"0.1.0","event":"SessionStart",…}` |
 | 用量（不靠狀態列） | ✅ | `ctx-<sid>` 內容為 `4 475000`（4%，上限 475,000） |
 | 中文提問觸發查詢提醒 | ✅ | Codex session 紀錄檔：中文提問原樣保存，提醒確實注入 1 次 |
-| AI 實際執行 skill 指令（distill 等） | ⏳ 未驗證 | 還沒有用可運作的沙箱跑過。elevated 模式的輔助程式無法啟動，unelevated 模式下指令會卡住，關掉沙箱則被 Claude Code 的安全機制擋下。2026-11-30 發現 `mxc` 模式可用（簡單指令通過），待用它驗證（D-028） |
-| 外掛的 MCP server 啟動（`${PLUGIN_ROOT}` 代換） | ⏳ 未驗證 | `codex exec` 模式不會啟動 MCP server，用絕對路徑註冊的對照組也一樣；需要在互動畫面確認（D-028） |
-| 狀態列在 Codex 裡顯示 | ✅（實驗 3） | 同一套通訊方式，用絕對路徑註冊時，在使用者的 Codex 畫面正常顯示 |
+| AI 實際執行 skill 指令 | ⚠️ 只在沙箱外成功 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn。`mxc` 裡 Git Bash 無法啟動（D-034）。distill 等其他 skill 還沒驗證 |
+| 外掛的 MCP server 啟動 | ✅（2026-11-30 修正後） | 原寫法 `${PLUGIN_ROOT}` 不會被代換，無法啟動（D-032）。修正後使用者能在 `/statusline` 選到 oh-my-status |
+| 狀態列在 Codex 裡顯示 | ✅（2026-11-30 修正後） | 更正：實驗 3 顯示的是實驗用的程式，不是這個外掛。外掛送的內容被 Codex 0.172.0 拒收（`Read(Tree)`）。修正後，用虛擬終端機執行真的 Codex，6 種版型和 hook 警告都正常顯示（D-033）。使用者的畫面也正常顯示模型、資料夾、分支與兩個額度（`default` 版型）；context 在第一次提問前是 `?`，提問後的數字還沒確認。圖示因終端機沒有 Nerd Font 顯示為 `�` |
 
 ## 10. 測試過程中發現並修正的產品問題
 

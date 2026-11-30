@@ -62,7 +62,7 @@ test('G1 reads stay under 250 ms while git takes 1.5 s; counts arrive later', as
       const ms = Date.now() - t0;
       assert.ok(ms < 250, `read took ${ms} ms`);
       const t = treeText(JSON.parse(r.result.contents[0].text));
-      assert.ok(t.includes('(feat/x)'), `branch expected at once: ${t}`);
+      assert.ok(t.includes('git:feat/x'), `branch expected at once: ${t}`);
       assert.ok(!t.includes('~3'), `counts cannot be ready yet: ${t}`);
       await sleep(150);
     }

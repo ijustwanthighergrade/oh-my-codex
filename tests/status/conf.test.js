@@ -29,6 +29,8 @@ test('C1 invalid values fall back to defaults', () => {
   assert.strictEqual(parseConf("THEME='nord' # my pick\r\nQUOTA_WARN_PERCENT=90").THEME, 'nord');
   assert.strictEqual(parseConf('THEME=__proto__').THEME, DEFAULTS.THEME);
   assert.deepStrictEqual(parseConf(''), { ...DEFAULTS });
+  const u = parseConf('SHOW_USER=false\nUSER_NAME="Ann Lee"\nSHOW_ICONS=true\n');
+  assert.deepStrictEqual([u.SHOW_USER, u.USER_NAME, u.SHOW_ICONS], [false, 'Ann Lee', true]);
 });
 
 test('C2 status.conf changes apply without restart', () => {

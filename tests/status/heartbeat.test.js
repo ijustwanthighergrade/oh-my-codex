@@ -79,7 +79,7 @@ test('H2 warning badge appears in the server output', () => {
   beat('0.1.0');
   const s = createServer({ git: { get: () => null }, heartbeat: hb.createHeartbeatCheck({ ttlMs: 0 }) });
   const tree = JSON.parse(s.handle(readRequest(1, REAL_SNAPSHOT)).result.contents[0].text);
-  assert.ok(JSON.stringify(tree).includes('"type":"badge"'), 'badge element expected');
+  assert.deepStrictEqual(tree.children[0].props, { color: 'yellow', weight: 'bold' }, 'bold yellow warning first');
   assert.ok(treeText(tree).includes('/hooks'));
   beat('0.2.0');
   const tree2 = JSON.parse(s.handle(readRequest(2, REAL_SNAPSHOT)).result.contents[0].text);
