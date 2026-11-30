@@ -9,81 +9,171 @@
 
 ---
 
-This repository ships two plugins for the [Codex CLI](https://github.com/openai/codex): **oh-my-knowledge** and **oh-my-status**. It is a port of the Claude Code plugins in [oh-my-claude](https://github.com/sw-willie-wu/oh-my-claude), with the Codex-specific work described below.
+## What is this?
 
-## oh-my-knowledge
+| The problem | What you get |
+| --- | --- |
+| You cannot see how much quota or context is left | **oh-my-status**: a footer that works like a dashboard |
+| A new session forgets what the last one learned | **oh-my-knowledge**: lessons stay on your computer, and Codex is reminded to look them up |
 
-A local, git-versioned knowledge base. Durable knowledge (decisions and their reasons, pitfalls, conventions, root causes) lives in one folder you own; each repository's progress lives in its own project memory.
+Both are Codex plugins. You can install just one.
 
-- **lookup** — before answering a problem-style question, search the knowledge base and this project's memory.
-- **distill** — write what this session learned into knowledge pages.
-- **handoff** — at the end of a session (or when the context fills up), update the project's progress, then distill.
-- **lint** — find broken links, stale or contradicting pages, leftovers.
-- **doctor** — check that everything works, including whether Codex still runs the plugin's hooks.
-
-## oh-my-status
-
-A themeable statusline: 9 colour themes × 6 layouts, model, directory, git branch and counts, context meter, 5-hour and weekly quota meters with a reset countdown.
-
-## What oh-my-codex adds
-
-Codex is not Claude Code, so parts of the original had to be rebuilt, and some weak spots were fixed on the way:
-
-- **Automatic handoff without a statusline.** The original needed its statusline to measure context usage; here a hook reads Codex's own token counts, so handoff works with oh-my-knowledge alone.
-- **Native Windows.** Codex runs hooks with Windows PowerShell, where `bash` is usually WSL. Every hook finds Git Bash itself, and UTF-8 (Chinese prompts and notes) survives the trip.
-- **Context restored after `/compact`.** Codex fires no session-start event after a manual compaction; the next prompt gets the knowledge-base note, project memory and rules back.
-- **Hooks that stop silently are noticed.** Codex asks you to trust a plugin's hooks again after every upgrade and otherwise only shows "Failed". A heartbeat lets the statusline and `doctor` tell you.
-- **Secret scan before committing.** Knowledge pages that look like they contain tokens, keys or passwords are not committed until you confirm.
-- **One knowledge base for Claude Code and Codex.** The folder format is unchanged, and each commit names the tool that wrote it.
-- **A Codex statusline that never stalls.** Git runs in the background, every answer is checked against Codex's limits, and errors fall back to plain text (one failed answer makes Codex stop updating).
-
-The decisions behind each change are in [docs/decisions.md](docs/decisions.md).
-
-## Requirements
-
-- Codex CLI 0.172 or newer.
-- `bash`, `git` (2.31+), `jq`, `gawk`, GNU `find`; Node.js for the statusline.
-  - Windows: [Git for Windows](https://gitforwindows.org/) provides bash, gawk and find; `winget install jqlang.jq`.
-  - macOS: `brew install gawk findutils jq`.
-  - Debian/Ubuntu: `sudo apt install gawk findutils jq`.
-- On Windows, finish Codex's own sandbox setup once (Codex asks for administrator approval); without it Codex cannot run the skills' commands.
+<!-- screenshot 1: the oh-my-status footer in Codex (docs/images/statusline.png) -->
 
 ## Install
 
+### 1. Get the tools
+
+You need Codex CLI 0.172 or newer, git 2.31 or newer, and:
+
+| System | Do this |
+| --- | --- |
+| Windows | Install [Git for Windows](https://gitforwindows.org/) and [Node.js](https://nodejs.org/), then `winget install jqlang.jq` |
+| macOS | `brew install git gawk findutils jq node` |
+| Debian/Ubuntu | `sudo apt install git gawk findutils jq nodejs` |
+
+Only the statusline needs Node.js.
+
+### 2. Install the plugins
+
 ```
 codex plugin marketplace add ijustwanthighergrade/oh-my-codex
+codex plugin add oh-my-knowledge@oh-my-codex
+codex plugin add oh-my-status@oh-my-codex
 ```
 
-Then in Codex open `/plugins` and install **oh-my-knowledge** and **oh-my-status**. (In Windows PowerShell type `codex.cmd` if `codex` is blocked by the execution policy.)
+> If Windows PowerShell blocks `codex` with an execution policy error, type `codex.cmd`.
 
-## First use
+### 3. Trust the hooks
 
-1. **Trust the hooks.** Open `/hooks` and trust the oh-my-knowledge hooks (SessionStart, UserPromptSubmit, PostModelRequest, PostCompact, Stop). Do this again after every plugin upgrade.
-2. **Set up the knowledge base.** Ask Codex to run `$oh-my-knowledge:setup` (or say "set up the knowledge base"). It checks the tools, creates `~/knowledge` (or uses an existing one, for example the one Claude Code's oh-my-knowledge already uses) and shows the settings.
-3. **Set up the statusline.** Ask for `$oh-my-status:status-setup`. It can add Codex's built-in footer items as a fallback and explains how to turn on the themed provider (`/experimental` → Custom status line, then `/statusline`).
-4. Start a new session. `$oh-my-knowledge:doctor` checks that everything works.
+Start Codex, type `/hooks` and trust the five oh-my-knowledge hooks: SessionStart, UserPromptSubmit, PostModelRequest, PostCompact, Stop. Codex never runs a hook you have not trusted, so **the knowledge base does nothing until you do this**. Do it again after every upgrade.
+
+<!-- screenshot 2: /hooks (docs/images/hooks.png) -->
+
+### 4. Create the knowledge base
+
+Type `$oh-my-knowledge:setup`. It checks the tools, creates `~/knowledge` and shows the settings. If you already use oh-my-knowledge with Claude Code, both can share one folder.
+
+### 5. Turn on the statusline
+
+1. Type `/experimental` and enable **Custom status line**.
+2. Quit Codex and start it again.
+3. Type `/statusline`, choose **Choose a status line provider**, then **oh-my-status**.
+
+<!-- screenshot 3: the /statusline menu (docs/images/statusline-picker.png) -->
+
+### 6. Check
+
+Start a new session and type `$oh-my-knowledge:doctor`. It checks the tools, settings, knowledge base and hooks.
+
+<!-- screenshot 4: doctor output (docs/images/doctor.png) -->
+
+## Using the knowledge base
+
+Plain language works; you do not need to remember commands.
+
+| You want to | Say | What happens |
+| --- | --- | --- |
+| Use past lessons | "Why is this broken again?" | A hook reminds Codex to search the knowledge base first |
+| Save what you learned | "distill" or `$oh-my-knowledge:distill` | Decisions, reasons and pitfalls become pages, kept in git |
+| Stop for today | `$oh-my-knowledge:handoff` | Updates the project's progress, then distills |
+| Tidy up | `$oh-my-knowledge:lint` | Finds broken links and stale or contradicting pages |
+| Change settings | `$oh-my-knowledge:setup` | Checks the new value, then saves it |
+| Find out why nothing happens | `$oh-my-knowledge:doctor` | Health check |
+
+Three things happen on their own:
+
+- **Automatic handoff** when context use reaches 70%.
+- **Restored context**: after `/compact`, the next prompt gets the knowledge-base note and project progress back.
+- **Secret check**: pages that look like they contain passwords or keys are not committed until you confirm.
+
+## Using the statusline
+
+Nine themes (`catppuccin`, `dracula`, `gruvbox`, `mygo`, `nord`, `onedark`, `rosepine`, `solarized`, `tokyonight`) combine with six layouts:
+
+| Layout | Look |
+| --- | --- |
+| `default` | Two lines with progress bars |
+| `fancy` | Three lines, most detail |
+| `minimal` | One compact line |
+| `mygo` | Band-inspired, musical notes |
+| `powerline` | Arrow separators |
+| `pure` | One plain-text line |
+
+No special font is needed. If your terminal uses a [Nerd Font](https://www.nerdfonts.com/), write `SHOW_ICONS=true` in `status.conf` to replace 📁 and 🌿 with its icons.
+
+| You want to | Type |
+| --- | --- |
+| Preview | `$oh-my-status:status-themes` |
+| Switch | `$oh-my-status:status-theme dracula pure` |
+| Set up again | `$oh-my-status:status-setup` |
+
+Every value is labelled: `ctx` is context, `5h` the 5-hour quota, `7d` the weekly quota. For example, `pure`:
+
+```
+GPT-6.2-Sol high  user:amy  dir:my-app  git:feat/auth +3 ~5 -1 ↑2  ctx:42%  5h:86% (2h53m)  7d:18%
+```
+
+| Part | Meaning |
+| --- | --- |
+| `GPT-6.2-Sol high` | Model and reasoning level |
+| `user:amy` | Your name (`👤 amy` in the other layouts); by default this computer's login name. Change it with `USER_NAME="..."` in `status.conf`, hide it with `SHOW_USER=false` |
+| `dir:my-app` | Current folder (`📁 my-app` in the other layouts) |
+| `git:feat/auth +3 ~5 -1 ↑2` | Git branch (`🌿 feat/auth` in the other layouts); 3 added, 5 modified, 1 deleted; 2 commits not pushed |
+| `ctx:42%` | Context used (`?` before the first prompt) |
+| `5h:86% (2h53m)` | 5-hour quota used, time until it resets |
+| `7d:18%` | Weekly quota used |
 
 ## Settings
 
-| File | What | Change it with |
-| --- | --- | --- |
-| `~/.codex/oh-my-codex/knowledge.conf` | knowledge base folder, reminders, handoff threshold, lint limits, secret scan | `$oh-my-knowledge:setup` |
-| `~/.codex/oh-my-codex/status.conf` | theme, layout, segments | `$oh-my-status:status-theme` |
+| File | What |
+| --- | --- |
+| `~/.codex/oh-my-codex/knowledge.conf` | Knowledge base folder, reminders, handoff threshold, secret check |
+| `~/.codex/oh-my-codex/status.conf` | Theme, layout, name, icons, segments |
 
-Both follow `CODEX_HOME` when it is set.
+Change them through the skills above, which check the values first. Both follow `CODEX_HOME` when it is set.
 
-## Tests
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| oh-my-status is not in `/statusline` | Check that `codex plugin list` says `installed, enabled` and that `node --version` works, then **restart** Codex. If it is still missing, `$oh-my-status:status-setup` has a fallback |
+| The menu says `Unavailable` | That provider cannot be used right now. Choose **oh-my-status**, or **Default status line** for the built-in one |
+| The knowledge base does nothing, or `Failed` after an upgrade | Trust the hooks again in `/hooks`, then run `$oh-my-knowledge:doctor` in a new session |
+| Windows: `windows sandbox failed` | Start with Windows' own isolation: `codex.cmd -c windows.sandbox=mxc`. No administrator needed; requires a recent Windows 11 24H2/25H2 build, see the [official page](https://learn.chatgpt.com/docs/windows/windows-sandbox) |
+| Windows: a knowledge base skill asks to run outside the sandbox | Current limit: Git Bash cannot start inside the `mxc` sandbox, and the knowledge base scripts need it. Check that the command is an `oh-my-knowledge` script before you approve; if you decline, that action does not run |
+| Windows: `codex` is blocked by the execution policy | Type `codex.cmd` |
+| Icons show as `�` or boxes | Your terminal is not using a Nerd Font. Set `SHOW_ICONS` to `false` in `status.conf` |
+
+## Uninstall
 
 ```
-bash tests/run.sh
+codex plugin remove oh-my-status@oh-my-codex
+codex plugin remove oh-my-knowledge@oh-my-codex
 ```
 
-Runs the ported upstream tests, the Codex-specific tests and the statusline tests. Every test states its goal and was checked to fail when its target is broken (`node tools/negative-controls.js`); see [docs/testing.md](docs/testing.md).
+Your knowledge base folder (`~/knowledge` by default) is not part of the plugins.
 
-## Acknowledgements
+## What differs from the original
+
+This is a Codex port of [oh-my-claude](https://github.com/sw-willie-wu/oh-my-claude) (Claude Code plugins). Parts had to be rebuilt, and some weak spots were fixed:
+
+- **Automatic handoff without a statusline**: a hook reads Codex's own token counts.
+- **Native Windows**: every hook finds Git Bash itself, and UTF-8 survives.
+- **Context restored after `/compact`**: Codex fires no session-start event after a manual compaction.
+- **Hooks that stop are noticed**: a heartbeat lets the statusline and doctor tell you.
+- **Secret check before committing.**
+- **One knowledge base for Claude Code and Codex**: each commit names the tool that wrote it.
+- **A statusline that never stalls**: git runs in the background, and errors fall back to plain text.
+
+## For developers
+
+- Run the tests: `bash tests/run.sh`
+- [Test record](docs/testing.md) (Chinese): goals, results, and what is not yet verified in real Codex
+- [Decisions](docs/decisions.md) (Chinese): the reason behind each change
+
+## Acknowledgements and license
 
 oh-my-codex is ported from [oh-my-claude](https://github.com/sw-willie-wu/oh-my-claude) by sw-willie-wu and contributors, and borrows two scripts from [oh-my-agy](https://github.com/ChangChunCheng/oh-my-agy) by ChangChunCheng. Both are MIT-licensed; their notices are in [NOTICE](NOTICE), and [UPSTREAM.md](UPSTREAM.md) records the versions used.
 
-## License
-
-[MIT](LICENSE)
+Licensed under [MIT](LICENSE).
