@@ -153,7 +153,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 
 **還不知道的：** CI 的 Windows 為什麼不受影響，沒有查。實際使用時，知識庫預設在家目錄，不在 `/tmp`，所以影響有限。
 
-## 8. 狀態列測試（31 個；2026-11-30 新增 M1、L3、R6～R11，§3 是新增前的結果）
+## 8. 狀態列測試（34 個；2026-11-30 新增 M1、L3、R6～R11、A1～A3，§3 是新增前的結果）
 
 - 位置：`tests/status/*.test.js`，以 `node --test "tests/status/*.test.js"` 執行。
 - M1（`package.test.js`）：照 Codex 的規則啟動 `.mcp.json` 宣告的 server。反向驗證 3 種：用回 `${PLUGIN_ROOT}`、拿掉 `cwd`、拿掉 `env_vars`，都會失敗（D-032）。
@@ -162,6 +162,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 - R7：窄畫面換行時，標籤、條和數字不會被拆開。反向驗證 1 種，會失敗。
 - R8：`fancy` 在 80 欄的最壞情況也放得下（真 Codex 最多顯示 3 行）。反向驗證 1 種，會失敗。
 - R9：名稱的自訂、預設、隱藏與惡意內容；R10：預設不含圖示字元；R11：資料夾與分支都有標示（D-036）。反向驗證：名稱與設定 9 種、標示 7 種，都會失敗。
+- A1～A3（`account.test.js`）：登入帳號名稱（D-037）。用假的 codex 程式測，不會碰到真的帳號。
 - 這組測試原本全過，真機卻失敗：檢查程式和測試都照同一份錯的規格寫。
 - 每個測試的目標與反向驗證寫在各檔開頭；28 種弄壞方式的結果在 [tests/status/NEGATIVE_CONTROLS.md](../tests/status/NEGATIVE_CONTROLS.md)。
 - 由子 agent 撰寫，我另外親自重跑，結果同樣是 23/23 通過，並審查了讀取路徑的錯誤處理（每一層都有退路，git 在背景執行）。

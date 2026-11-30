@@ -8,7 +8,7 @@ const { toView } = require('./snapshot');
 const { toTree, plainText, validateTree } = require('./tree');
 const { DEFAULTS } = require('./conf');
 
-// The login name of this computer; the Codex snapshot has no user name.
+// The login name of this computer, for when Codex has no account name.
 function loginName() {
   try { return os.userInfo().username; } catch { return null; }
 }
@@ -19,7 +19,7 @@ function buildTree(state, settings = DEFAULTS, extras = {}) {
     warnPercent: settings.QUOTA_WARN_PERCENT,
     nowSec: extras.nowSec,
     git: settings.SHOW_GIT ? extras.git : null,
-    user: settings.SHOW_USER ? settings.USER_NAME || loginName() : null,
+    user: settings.SHOW_USER ? settings.USER_NAME || (extras.account == null ? loginName() : extras.account) : null,
     icons: settings.SHOW_ICONS,
   });
   if (!settings.SHOW_QUOTA) { view.five = null; view.week = null; }

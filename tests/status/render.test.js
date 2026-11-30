@@ -179,7 +179,7 @@ test('R8 fancy fits 80 columns with every value at its longest', () => {
 
 // R9 the user name shows after the model, in every layout, only when wanted
 //   GOAL: SHOW_USER=true shows USER_NAME, or the computer's login name when it
-//         is empty; SHOW_USER=false shows neither; a hostile name (newline,
+//         is empty and there is no account (accounts: account.test.js); SHOW_USER=false shows neither; a hostile name (newline,
 //         very long) cannot break the footer.
 //   NEGATIVE CONTROL: in render.js ignore SHOW_USER -> fails; ignore USER_NAME
 //         -> fails; in layouts.js drop the user part of one layout, or the mark -> fails; in

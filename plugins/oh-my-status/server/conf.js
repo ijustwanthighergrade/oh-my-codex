@@ -28,7 +28,8 @@ LAYOUT=${DEFAULTS.LAYOUT}
 SHOW_QUOTA=true
 # Show git branch and file counts.
 SHOW_GIT=true
-# Show your name after the model. Empty USER_NAME = this computer's login name.
+# Show your name after the model. Empty USER_NAME = the account Codex is logged
+# in with (the part of the email before @), else this computer's login name.
 SHOW_USER=true
 USER_NAME=""
 # Nerd Font icons. Without such a font in the terminal they show as boxes.

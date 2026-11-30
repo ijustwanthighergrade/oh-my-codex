@@ -3,8 +3,8 @@
 // Ported from oh-my-claude plugins/oh-my-status/layouts/*.sh
 // (https://github.com/sw-willie-wu/oh-my-claude, MIT License,
 // Copyright (c) 2026 sw-willie-wu and oh-my-claude contributors).
-// Changes for Codex: the account segment shows the computer's login name or
-// USER_NAME, and there are no changed-line counts (the Codex snapshot has
+// Changes for Codex: the account segment shows USER_NAME or the Codex
+// account (account.js), and there are no changed-line counts (the Codex snapshot has
 // neither); Nerd Font icons are off unless SHOW_ICONS=true (D-036); ahead/behind counts added after the file counts;
 // every layout shows the quota reset countdown; an unknown percentage is "?";
 // every meter has a label (upstream default and minimal have none, D-035).

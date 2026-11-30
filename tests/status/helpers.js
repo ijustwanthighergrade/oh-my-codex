@@ -12,6 +12,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'omx-status-test-'));
 process.env.CODEX_HOME = path.join(TMP, 'codex');
 process.env.OMX_HOME = path.join(TMP, 'codex', 'oh-my-codex');
 delete process.env.OMX_STATUS_GIT;
+process.env.OMX_STATUS_CODEX = 'no-such-codex-in-tests';   // never ask the real Codex for an account
 fs.mkdirSync(process.env.OMX_HOME, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ } });
 

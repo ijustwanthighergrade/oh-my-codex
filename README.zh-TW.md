@@ -149,7 +149,7 @@ GPT-6.2-Sol high  user:amy  dir:my-app  git:feat/auth +3 ~5 -1 ↑2  ctx:42%  5h
 | 內容 | 意思 |
 | --- | --- |
 | `GPT-6.2-Sol high` | 使用的模型和思考強度 |
-| `user:amy` | 你的名稱（其他版型顯示為 `👤 amy`），預設是這台電腦的登入名稱。`status.conf` 的 `USER_NAME="…"` 可以改，`SHOW_USER=false` 可以隱藏 |
+| `user:amy` | 你的名稱（其他版型顯示為 `👤 amy`），預設是 Codex 登入帳號 email `@` 前面那段；沒登入或用 API key 時，改用這台電腦的登入名稱。`status.conf` 的 `USER_NAME="…"` 可以改，`SHOW_USER=false` 可以隱藏 |
 | `dir:my-app` | 目前的資料夾（其他版型顯示為 `📁 my-app`） |
 | `git:feat/auth +3 ~5 -1 ↑2` | git 分支（其他版型顯示為 `🌿 feat/auth`）；新增 3 個、修改 5 個、刪除 1 個檔案；有 2 個 commit 還沒推送 |
 | `ctx:42%` | context 用了 42%（還沒提問時顯示 `?`） |

@@ -10,6 +10,7 @@ const { renderSafe, shortError } = require('./render');
 const { loadConf, DEFAULTS } = require('./conf');
 const { createGitInfo } = require('./git');
 const { createHeartbeatCheck } = require('./heartbeat');
+const { createAccount } = require('./account');
 
 const VERSION = '0.1.0';
 const URI = 'ui://oh-my-status/footer';
@@ -27,10 +28,11 @@ function rpcError(code, message) {
   return Object.assign(new Error(message), { rpcCode: code });
 }
 
-// deps (for tests): { git, heartbeat, conf, render, nowSec }
+// deps (for tests): { git, heartbeat, account, conf, render, nowSec }
 function createServer(deps = {}) {
   const git = deps.git || createGitInfo();
   const heartbeat = deps.heartbeat || createHeartbeatCheck();
+  const account = deps.account || createAccount();
   const conf = deps.conf || loadConf;
   const render = deps.render || renderSafe;
 
@@ -48,7 +50,12 @@ function createServer(deps = {}) {
       }
       let warning = null;
       try { warning = heartbeat(); } catch { warning = null; }
-      tree = render(state, settings, { git: gitInfo, warning, nowSec: deps.nowSec });
+      // '' = not known yet (show no name), null = no account (show the computer's name).
+      let name = null;
+      if (settings.SHOW_USER && !settings.USER_NAME) {
+        try { name = account.get(); if (name === undefined) name = ''; } catch { name = null; }
+      }
+      tree = render(state, settings, { git: gitInfo, warning, account: name, nowSec: deps.nowSec });
     } catch (e) {
       tree = shortError(e);
     }

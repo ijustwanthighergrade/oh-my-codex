@@ -131,7 +131,7 @@ GPT-6.2-Sol high  user:amy  dir:my-app  git:feat/auth +3 ~5 -1 ↑2  ctx:42%  5h
 | Part | Meaning |
 | --- | --- |
 | `GPT-6.2-Sol high` | Model and reasoning level |
-| `user:amy` | Your name (`👤 amy` in the other layouts); by default this computer's login name. Change it with `USER_NAME="..."` in `status.conf`, hide it with `SHOW_USER=false` |
+| `user:amy` | Your name (`👤 amy` in the other layouts); by default the part before `@` of the email Codex is logged in with, or this computer's login name when there is none. Change it with `USER_NAME="..."` in `status.conf`, hide it with `SHOW_USER=false` |
 | `dir:my-app` | Current folder (`📁 my-app` in the other layouts) |
 | `git:feat/auth +3 ~5 -1 ↑2` | Git branch (`🌿 feat/auth` in the other layouts); 3 added, 5 modified, 1 deleted; 2 commits not pushed |
 | `ctx:42%` | Context used (`?` before the first prompt) |
