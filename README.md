@@ -185,6 +185,7 @@ This is a Codex port of [oh-my-claude](https://github.com/sw-willie-wu/oh-my-cla
 ## For developers
 
 - Run the tests: `bash tests/run.sh`
+- [How it works](docs/architecture.md) (Chinese): 8 diagrams, and where to start when you want to change something
 - [Test record](docs/testing.md) (Chinese): goals, results, and what is not yet verified in real Codex
 - [Decisions](docs/decisions.md) (Chinese): the reason behind each change
 

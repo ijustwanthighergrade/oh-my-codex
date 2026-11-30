@@ -203,6 +203,7 @@ codex plugin remove oh-my-knowledge@oh-my-codex
 ## 給開發者
 
 - 執行測試：`bash tests/run.sh`
+- [系統流程圖](docs/architecture.md)：8 張圖，以及想改東西要從哪裡看起
 - [測試紀錄](docs/testing.md)：每個測試的目標、結果，以及還沒在真 Codex 驗證的項目
 - [決策紀錄](docs/decisions.md)：每個改動的理由
 
