@@ -20,7 +20,9 @@
 
 兩個都是 Codex 的**外掛**（plugin，裝進 Codex 的擴充套件，像瀏覽器的擴充功能），可以只裝其中一個。
 
-<!-- 截圖 1：Codex 畫面下方的 oh-my-status 狀態列（docs/images/statusline.png） -->
+![Codex 畫面下方的 oh-my-status 狀態列：模型、使用者、資料夾、分支，以及 ctx、5h、7d 三條用量](docs/images/statusline.png)
+
+*實際畫面：`default` 版型。還沒提問時，`ctx` 顯示 `?`。*
 
 > 說明中會用到的詞：
 > - **hook**：在特定時間點自動執行的指令，像門口的感應器。例如對話一開始就自動告訴 AI 知識庫在哪裡。
@@ -56,11 +58,17 @@ codex plugin add oh-my-status@oh-my-codex
 
 ### 第 3 步：信任 hook
 
-啟動 Codex，輸入 `/hooks`，信任 oh-my-knowledge 的 5 個 hook：SessionStart、UserPromptSubmit、PostModelRequest、PostCompact、Stop。
+啟動 Codex。第一次會看到「Hooks need review」，選 **Review hooks**；沒看到就輸入 `/hooks`。
+
+oh-my-knowledge 有 5 個 hook：SessionStart、UserPromptSubmit、PostModelRequest、PostCompact、Stop。在清單選一個，按 `Enter` 看它會執行什麼，確認 `Source` 是 `oh-my-knowledge@oh-my-codex`，再按 `t` 信任。5 個都要做。
+
+> hook 被信任後可以在沙箱外執行，所以先看內容再信任。清單頁的 `t` 是「全部信任」，會連其他外掛的 hook 一起信任。
 
 Codex 不會執行你沒信任的 hook，所以**這一步沒做，知識庫就不會運作**。之後每次升級外掛都要再做一次。
 
-<!-- 截圖 2：/hooks 畫面（docs/images/hooks.png） -->
+![/hooks 的清單，已信任的事件 Active 是 1](docs/images/hooks.png)
+
+*信任之後的 `/hooks`：有 hook 的事件 `Active` 是 1。往下捲還有 PostModelRequest 和 Stop。*
 
 ### 第 4 步：建立知識庫
 
@@ -78,13 +86,17 @@ AI 會檢查工具、建立 `~/knowledge` 資料夾，並列出所有設定。�
 2. 離開 Codex 再重新啟動。
 3. 輸入 `/statusline`，選 **Choose a status line provider**，再選 **oh-my-status**。
 
-<!-- 截圖 3：/statusline 選單（docs/images/statusline-picker.png） -->
+![輸入 /statusline 後的畫面，游標在 Choose a status line provider](docs/images/statusline-menu.png)
+
+![選擇狀態列的畫面，第 1 項是 oh-my-status](docs/images/statusline-picker.png)
 
 ### 第 6 步：確認
 
 開一個新的對話，輸入 `$oh-my-knowledge:doctor`。它會檢查工具、設定、知識庫和 hook，並告訴你哪裡要處理。
 
-<!-- 截圖 4：doctor 的結果（docs/images/doctor.png） -->
+![doctor 的結果：沒有失敗，只提醒專案記憶是空的](docs/images/doctor.png)
+
+*在 Windows 的 `mxc` 沙箱裡，Codex 會先問能不能在沙箱外執行（原因見[常見問題](#常見問題)），這張是同意之後的結果。第一次交接前，`project-memory` 的提醒是正常的。*
 
 ## 使用知識庫
 

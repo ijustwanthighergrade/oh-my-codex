@@ -253,6 +253,7 @@
 
 - 日期：2026-11-30｜決定者：待使用者決定
 - 證據：在 `mxc` 沙箱（`:workspace`）直接執行，`git.exe`、`node`、`jq` 成功；Git for Windows 的 `bash`、`gawk`、`true`、`uname`、`cygpath` 都是 exit 127、沒有輸出；在沙箱外 `true` 成功。失敗的都使用 `msys-2.0.dll`，但為什麼會失敗還沒查。
+- 2026-11-30 15:10 使用者再執行 doctor，Codex 在沙箱裡也試了直接用 bash：指定 Git Bash 時沒有輸出；另一次找到的是 `WindowsAppsash.exe`（WSL），沙箱拒絕啟動（packaged app，`WIN32_ERROR(5)`）。
 - 影響：知識庫的 skill 腳本是 bash，Codex 會要求在沙箱外執行，每次都要使用者同意。hook 不受影響（SessionStart 有寫出心跳檔）。
 - 更正：D-028 寫「`mxc` 可用」，只用 `cmd` 的 echo 驗證過，不足以代表 skill 可用。
 - 選項：(1) 維持現狀，由使用者逐次同意；(2) 把腳本改寫成 Node.js；(3) 查明 `msys-2.0.dll` 失敗的原因。

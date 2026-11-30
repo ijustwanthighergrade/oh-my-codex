@@ -18,7 +18,9 @@
 
 Both are Codex plugins. You can install just one.
 
-<!-- screenshot 1: the oh-my-status footer in Codex (docs/images/statusline.png) -->
+![The oh-my-status footer in Codex: model, user, folder, branch, and the ctx, 5h and 7d meters](docs/images/statusline.png)
+
+*A real screen, `default` layout. `ctx` shows `?` until the first prompt.*
 
 ## Install
 
@@ -46,9 +48,17 @@ codex plugin add oh-my-status@oh-my-codex
 
 ### 3. Trust the hooks
 
-Start Codex, type `/hooks` and trust the five oh-my-knowledge hooks: SessionStart, UserPromptSubmit, PostModelRequest, PostCompact, Stop. Codex never runs a hook you have not trusted, so **the knowledge base does nothing until you do this**. Do it again after every upgrade.
+Start Codex. The first time it says "Hooks need review": choose **Review hooks**. If you do not see that, type `/hooks`.
 
-<!-- screenshot 2: /hooks (docs/images/hooks.png) -->
+oh-my-knowledge has five hooks: SessionStart, UserPromptSubmit, PostModelRequest, PostCompact, Stop. Select each one, press `Enter` to see what it runs, check that `Source` is `oh-my-knowledge@oh-my-codex`, and press `t` to trust it.
+
+> A trusted hook can run outside the sandbox, so look first. `t` on the list page means "trust all", including other plugins' hooks.
+
+Codex never runs a hook you have not trusted, so **the knowledge base does nothing until you do this**. Do it again after every upgrade.
+
+![The /hooks list; trusted events show Active 1](docs/images/hooks.png)
+
+*`/hooks` after trusting: events with a hook show `Active` 1. PostModelRequest and Stop are further down.*
 
 ### 4. Create the knowledge base
 
@@ -60,13 +70,17 @@ Type `$oh-my-knowledge:setup`. It checks the tools, creates `~/knowledge` and sh
 2. Quit Codex and start it again.
 3. Type `/statusline`, choose **Choose a status line provider**, then **oh-my-status**.
 
-<!-- screenshot 3: the /statusline menu (docs/images/statusline-picker.png) -->
+![The /statusline screen with Choose a status line provider selected](docs/images/statusline-menu.png)
+
+![The provider list; oh-my-status is the first entry](docs/images/statusline-picker.png)
 
 ### 6. Check
 
 Start a new session and type `$oh-my-knowledge:doctor`. It checks the tools, settings, knowledge base and hooks.
 
-<!-- screenshot 4: doctor output (docs/images/doctor.png) -->
+![doctor found no failures and one warning about empty project memory](docs/images/doctor.png)
+
+*In the Windows `mxc` sandbox Codex first asks to run outside it (see [Troubleshooting](#troubleshooting)); this is the result after approving. The `project-memory` warning is normal before the first handoff.*
 
 ## Using the knowledge base
 
