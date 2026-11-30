@@ -166,6 +166,7 @@
 - 日期：2026-11-27｜決定者：Claude
 - 背景：原封不動的原版，在這台電腦上就有 22 個測試失敗（這台電腦的 bash 是 Cygwin 版，同一個資料夾有 `/tmp` 和 `C:/Users/…/Temp` 兩種寫法）。
 - 決定：用 git worktree 在「原封不動匯入」那個 commit 上跑同一套測試，當作基準。移植的目標是「失敗清單跟基準完全一樣，不多一個」。最後的結果：移植版只剩基準裡就有的 17 個失敗（另外 3 個測的是原版的 bash 狀態列，已隨 D-026 移除）。這些失敗在乾淨環境是否消失，交給 CI（Ubuntu、Windows）確認。
+- 2026-11-30 更正：CI 兩台都全部通過。17 個失敗的觸發條件是 `TMPDIR` 沒設定或為 `/tmp`，不是「bash 是 Cygwin 版」：CI 的 Windows 用同一版 Cygwin bash 也通過。證據見 docs/testing.md §7。
 
 ## D-026 移除原版測 bash 狀態列的 3 個測試
 
@@ -187,6 +188,7 @@
 - 沒能驗證的部分：
   1. AI 實際執行 skill 指令：這台電腦 Codex 的 Windows 沙箱需要系統管理員核准一次（elevated 模式），headless 執行做不到；改用 unelevated 模式時，指令會卡住。關掉沙箱執行，則被 Claude Code 的安全機制以「削弱監督」為由擋下，所以沒有繞過。
   2. 外掛的 `.mcp.json` 裡 `${PLUGIN_ROOT}` 會不會被代換：`codex exec` 模式不會啟動 MCP server（用絕對路徑註冊的對照組也一樣不會啟動），只有互動畫面會。
+- 2026-11-30 更正第 1 點：原因不是「缺系統管理員核准」。實驗環境的沙箱記錄顯示 elevated 設定在 2026-11-27 18:37 就完成了；失敗的是啟動輔助程式，錯誤是「系統找不到指定的路徑」。那個檔案存在，完整路徑 273 個字元，超過 Windows 預設約 260 的上限，且這台電腦沒開啟長路徑支援。這是最可能的原因，但沒有換成短路徑證實。另外，官方推薦的 `mxc` 模式不需要系統管理員，在這台電腦上用 `codex -c windows.sandbox=mxc sandbox` 執行簡單指令通過；完整的 skill 還沒用它驗證。
 - 因應：兩項都列入回顧裡「需要使用者花幾分鐘驗證」的清單。狀態列另外提供已驗證可行的備援方式（用絕對路徑註冊），寫在 `status-setup` skill 裡。
 
 ## D-029 狀態列外掛的描述檔與 MCP 設定
@@ -200,3 +202,12 @@
 - 背景：第一次 push 被 GitHub 擋下：`gh` 登入時取得的權限只有 `repo`、`gist`、`read:org`，而新增 `.github/workflows/` 底下的檔案需要額外的 `workflow` 權限（workflow 可以在 GitHub 的機器上執行程式，所以 GitHub 要求另外授權）。
 - 決定：這些 commit 都還沒推送過，所以只改寫本機的歷史，把 CI 設定拿出來，先推送其他內容；CI 設定另存成一個只在本機的 commit。使用者用 `gh auth refresh -h github.com -s workflow` 補上權限後，再推送那個 commit，CI 就會開始跑。
 - 沒選的做法：等使用者回來才推送全部。缺點是在那之前，GitHub 上什麼都沒有。
+- 2026-11-30 結果：使用者補上 `workflow` 權限後已推送（`f6014e5`），CI 在 Ubuntu 與 Windows 都通過。
+
+## D-031 測試總表之後列出跳過的檢查；CI 的 actions 升到 v7
+
+- 日期：2026-11-30｜決定者：使用者（同意做），Claude（做法）
+- 背景：跳過檢查的測試仍算「通過」，而 CI 的記錄只有總數，分不出來。另有 9 個 Windows 專用的區塊和 1 個 symlink 檢查，跳過時什麼都不印；其中 3 個測試在 Ubuntu 上一項檢查都沒做。
+- 決定：`tests/run.sh` 列出每一項跳過的檢查、所屬測試與原因，包含 `node --test` 的跳過；不出聲的區塊補上 `skipped`。跳過不算失敗，因為 Windows 專用的檢查在 Ubuntu 上本來就不能跑。
+- 沒選的做法：統一改寫原版既有的跳過訊息。會增加跟上游的差異，日後難同步，所以只認它們的格式。
+- `actions/checkout`、`actions/setup-node` 從 v4 升到 v7：v4 用的 Node.js 20 已被 GitHub 淘汰。v5 到 v7 的不相容變更（自動快取、`pull_request_target` 的限制）都不影響這個 repo。

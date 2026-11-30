@@ -2,7 +2,7 @@
 
 這份文件記錄 oh-my-codex POC 的每一項測試：它要保護什麼、怎麼測，以及「它真的測得到嗎」。
 
-最後更新：2026-11-27｜環境：Windows 11、Codex CLI 0.172.0、Git for Windows 2.55（bash 5.3, Cygwin build）、Node.js 24.19、jq 1.8.2。
+最後更新：2026-11-30｜環境：Windows 11、Codex CLI 0.172.0、Git for Windows 2.55（bash 5.3, Cygwin build）、Node.js 24.19、jq 1.8.2。
 
 ## 1. 先說明幾個名詞
 
@@ -24,23 +24,42 @@ node tools/negative-controls.js      # 反向驗證（約 7 分鐘）
 
 ## 3. 結果總表
 
-| 測試組 | 來源 | 結果 | 跟基準比 |
-| --- | --- | --- | --- |
-| knowledge/codex | **oh-my-codex 新寫** | 14/14 通過 | （新測試） |
-| knowledge/config | 原版移植 | 11/11 通過 | 相同 |
-| knowledge/hooks | 原版移植 | 23/23 通過 | 移除 3 個測原版 bash 狀態列的測試（見 §6） |
-| knowledge/skills | 原版移植 | 21/21 通過 | 相同 |
-| knowledge/check-move | 原版 | 7/7 通過 | 相同 |
-| knowledge/harvest-copy | 原版 | 6/6 通過 | 相同 |
-| knowledge/lint-structure | 原版 | 41/41 通過 | 相同 |
-| knowledge/init | 原版移植 | 17/19 | 2 個失敗，**基準也同樣失敗**（見 §7） |
-| knowledge/search | 原版移植 | 35/37 | 2 個失敗，基準也同樣失敗 |
-| knowledge/commit | 原版 | 23/25 | 2 個失敗，基準也同樣失敗 |
-| knowledge/lint-content | 原版移植 | 22/33 | 11 個失敗，基準也同樣失敗 |
-| status（Node） | **oh-my-codex 新寫** | 23/23 通過 | （新測試） |
-| 產生器一致性 | **oh-my-codex 新寫** | 通過 | （新檢查） |
+2026-11-30 的結果。同一台 Windows 電腦，只改暫存資料夾的寫法（`TMPDIR`，決定測試把暫存檔放哪裡的環境變數），結果就不同，原因見 §7。
 
-**結論：** 所有 oh-my-codex 新寫或改動到的部分全部通過。剩下的 17 個失敗，在「原封不動匯入的原版」上，在這台電腦也一樣失敗，不是移植造成的。
+| 測試組 | 來源 | CI Ubuntu | CI Windows | 本機，`TMPDIR=/c/…/Temp` | 本機，`TMPDIR=/tmp` |
+| --- | --- | --- | --- | --- | --- |
+| knowledge/codex | **oh-my-codex 新寫** | 14/14 | 14/14 | 14/14 | 14/14 |
+| knowledge/config | 原版移植 | 11/11 | 11/11 | 11/11 | 11/11 |
+| knowledge/hooks | 原版移植（移除 3 個，見 §6） | 23/23 | 23/23 | 23/23 | 23/23 |
+| knowledge/skills | 原版移植 | 21/21 | 21/21 | 21/21 | 21/21 |
+| knowledge/check-move | 原版 | 7/7 | 7/7 | 7/7 | 7/7 |
+| knowledge/harvest-copy | 原版 | 6/6 | 6/6 | 6/6 | 6/6 |
+| knowledge/lint-structure | 原版 | 41/41 | 41/41 | 41/41 | 41/41 |
+| knowledge/init | 原版移植 | 19/19 | 19/19 | 19/19 | **17/19** |
+| knowledge/search | 原版移植 | 37/37 | 37/37 | 37/37 | **35/37** |
+| knowledge/commit | 原版（加上跳過訊息） | 25/25 | 25/25 | 25/25 | **23/25** |
+| knowledge/lint-content | 原版移植 | 33/33 | 33/33 | 33/33 | **22/33** |
+| status（Node） | **oh-my-codex 新寫** | 23/23 | 23/23 | 23/23 | 23/23 |
+| 產生器一致性 | **oh-my-codex 新寫** | 通過 | 通過 | 通過 | 通過 |
+| 跳過的檢查 | | 14 項 | 2 項 | 3 項 | 3 項 |
+
+CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46350129243)（commit `1efdd54`）。
+
+**結論：** CI 的 Ubuntu 與 Windows 全部通過。本機在 `TMPDIR` 為 `/tmp` 時有 17 個失敗，2026-11-27 在「原封不動匯入的原版」上也有同樣的 17 個，不是移植造成的。
+
+### 跳過的檢查
+
+有些檢查只能在特定環境跑（例如 Windows 路徑）。跳過時，該測試仍算「通過」，所以 `tests/run.sh` 會在總表後面列出每一項跳過的檢查與原因（D-031）。
+
+| 環境 | 跳過什麼 |
+| --- | --- |
+| CI Ubuntu（14 項） | 都跟 Windows 有關：PowerShell 啟動指令、`C:/` 與 `C:\` 路徑、磁碟代號大小寫、過長的路徑。其中 3 個測試（commit 1 個、search 2 個）以前在 Ubuntu 上什麼都沒檢查，也不印任何訊息 |
+| CI Windows（2 項） | jq 本來就輸出 CRLF，所以不另外測 CR；檔案系統不分大小寫，所以不測「大小寫完全相符的優先」 |
+| 本機 Windows（3 項） | 上面 2 項，加上這台電腦無法建立 symlink |
+
+兩台 CI 跳過的項目沒有重疊：Ubuntu 跳過的 14 項在 Windows 都有跑，Windows 跳過的 2 項在 Ubuntu 都有跑。
+
+這份清單也做過反向驗證：拿掉收集程式，清單變成 none；拿掉其中一個 `skipped`，數量就少 1；並抓到第一版沒列出 `node --test` 的跳過，已修正。
 
 ## 4. Codex 專屬測試：目標與反向驗證
 
@@ -115,7 +134,19 @@ node tools/negative-controls.js      # 反向驗證（約 7 分鐘）
 | search | 2 | 同上，路徑別名與 worktree |
 | lint-content | 11 | 專案標記與 auto memory 的路徑比對 |
 
-**判斷：** 這台電腦的 bash 是 Cygwin 版，`/tmp` 掛載在 `C:\Users\…\Temp`，同一個資料夾有兩種名字，而原版的測試都放在 `/tmp`。實際使用時，知識庫預設在家目錄，不在這種有別名的位置，所以影響有限。CI 推上去後，會在 GitHub 乾淨的 Ubuntu 與 Windows 機器上確認（目前 CI 設定還在等 GitHub 權限，見回顧文件）。
+**觸發條件（2026-11-30 查明）：** `TMPDIR` 沒設定或設成 `/tmp`。在這台電腦上，`/tmp` 就是 `C:\Users\…\Temp`，同一個資料夾有兩種名字，像一間房子有兩個門牌，比對路徑時會被當成兩個。
+
+| `TMPDIR` | init | commit | search | lint-content | 合計失敗 |
+| --- | --- | --- | --- | --- | --- |
+| `/c/Users/gill/AppData/Local/Temp` | 0 | 0 | 0 | 0 | **0** |
+| `/tmp` | 2 | 2 | 2 | 11 | **17** |
+| 沒設定 | 2 | 2 | 2 | 11 | **17** |
+
+前兩列用全套測試確認過，三列都用這 4 組單獨跑確認過。
+
+**更正：** 這份文件原本寫「因為這台電腦的 bash 是 Cygwin 版」。這個說法不夠：CI 的 Windows 用的是同一版 Cygwin bash（5.3.15(2)），卻全部通過。
+
+**還不知道的：** CI 的 Windows 為什麼不受影響，沒有查。實際使用時，知識庫預設在家目錄，不在 `/tmp`，所以影響有限。
 
 ## 8. 狀態列測試（23 個）
 
@@ -134,7 +165,7 @@ node tools/negative-controls.js      # 反向驗證（約 7 分鐘）
 | 心跳檔 | ✅ | 內容 `{"version":"0.1.0","event":"SessionStart",…}` |
 | 用量（不靠狀態列） | ✅ | `ctx-<sid>` 內容為 `4 475000`（4%，上限 475,000） |
 | 中文提問觸發查詢提醒 | ✅ | Codex session 紀錄檔：中文提問原樣保存，提醒確實注入 1 次 |
-| AI 實際執行 skill 指令（distill 等） | ⏳ 未驗證 | Codex 的 Windows 沙箱在 elevated 模式需要系統管理員核准一次；unelevated 模式下指令會卡住；關掉沙箱則被 Claude Code 的安全機制擋下（D-028） |
+| AI 實際執行 skill 指令（distill 等） | ⏳ 未驗證 | 還沒有用可運作的沙箱跑過。elevated 模式的輔助程式無法啟動，unelevated 模式下指令會卡住，關掉沙箱則被 Claude Code 的安全機制擋下。2026-11-30 發現 `mxc` 模式可用（簡單指令通過），待用它驗證（D-028） |
 | 外掛的 MCP server 啟動（`${PLUGIN_ROOT}` 代換） | ⏳ 未驗證 | `codex exec` 模式不會啟動 MCP server，用絕對路徑註冊的對照組也一樣；需要在互動畫面確認（D-028） |
 | 狀態列在 Codex 裡顯示 | ✅（實驗 3） | 同一套通訊方式，用絕對路徑註冊時，在使用者的 Codex 畫面正常顯示 |
 
