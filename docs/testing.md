@@ -108,6 +108,9 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | conf.sh: invalid input writes nothing; valid input keeps the rest | 不合法的值也寫入 | `scripts/conf.sh` | 測試失敗 ✓（測得到） |
 | doctor: hooks check compares the heartbeat with the installed version | 版本比較方向寫反 | `scripts/doctor.sh` | 測試失敗 ✓（測得到） |
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | 手改 hooks.json | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
+| commit: a credential blocks the commit (exit 5, nothing committed or staged, masked)（2026-11-30 加強，D-040） | 掃描時把內容存進知識庫的 .git | `scripts/commit.sh` | 測試失敗 ✓（測得到） |
+| commit: a credential blocks the commit (exit 5, nothing committed or staged, masked)（同上） | 掃描用的暫存資料夾沒刪掉 | `scripts/commit.sh` | 測試失敗 ✓（測得到） |
+| commit: tracked pages are scanned; no scan, no commit; moves and deletions pass（2026-11-30 新增，D-040） | 無法掃描時仍然提交 | `scripts/commit.sh` | 測試失敗 ✓（測得到） |
 | after /compact a SessionStart(compact) is not repeated by the next prompt（2026-11-30 新增，D-038） | 壓縮後 SessionStart 補過，下一則訊息又補一次 | `hooks/session-start.sh` | 測試失敗 ✓（測得到） |
 | after /compact a SessionStart(compact) is not repeated by the next prompt（2026-11-30 新增，D-038） | 任何 SessionStart 都清掉標記 | `hooks/session-start.sh` | 測試失敗 ✓（測得到） |
 | Windows: the PowerShell launcher runs Git Bash and keeps UTF-8 intact | Windows 啟動指令只寫 bash（會叫到 WSL） | `hooks/hooks.json` | 測試失敗 ✓（測得到） |
@@ -117,7 +120,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | skill 裡殘留 Claude 專屬的 ${CLAUDE_SESSION_ID} | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
 | handoff step 4: marker gets max(r, c); 0 only when both invalid | handoff 守門條件沒擋未填的 <session id> | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
 
-基準（沒有弄壞）：11/27 為 14 個、2026-11-30 為 16 個測試全部通過。11/27 的 16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。最後兩列是針對 §10 的兩個 bug 加的控制組，其中一列用的是原版移植過來的 `test-skills.sh`。
+基準（沒有弄壞）：11/27 為 14 個、2026-11-30 為 17 個測試全部通過。11/27 的 16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。最後兩列是針對 §10 的兩個 bug 加的控制組，其中一列用的是原版移植過來的 `test-skills.sh`。
 
 ## 5. 反向驗證抓到的「空轉測試」
 
@@ -211,3 +214,84 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 3 個 skill 超過 8 KB | 原版 skill 測試失敗 | 每次載入多吃 context | 對照說明改成一份共用的 `CODEX-NOTES.md` |
 | `show` 把所有設定的來源都顯示成 env | 冒煙測試 | 使用者看不出設定來自哪裡 | 在讀設定之前先記下使用者原本的環境變數 |
 | 測試總入口把每組都判為失敗 | 第一次全套執行 | 結果不可信 | 修正記錄檔名稱（測試組名稱含 `/`） |
+
+## 11. 用真 AI 的驗證（進行中）
+
+§9 的「假模型」只能驗證 hook 的機制。這一節用**真的 AI**，看它會不會照 skill 做事。
+
+環境：使用者的 Codex 0.172.0（GPT-6.2-Sol）、`mxc` 沙箱、實驗環境的知識庫（`.codex-lab\knowledge`，開始時只有建立用的 commit `34d7a53`）、外掛 0.2.0（內容與 repo 相同）。操作與同意都由使用者本人做；結果由 Claude 讀 Codex 的 session 紀錄與知識庫的 git 歷史判定，不只聽 AI 自己說。
+
+### 額度起點
+
+| 時間 | ctx | 5 小時 | 每週 | 每週重置 |
+| --- | --- | --- | --- | --- |
+| 2026-11-30 17:44（第 1 項之前） | 2% | 5% | 85% | 2026-12-01 11:22 |
+| 2026-11-30 17:46（第 1 項之後） | 4% | 6% | 85% | 同上 |
+| 2026-11-30 18:02（第 2 項之後） | 4% | 6% | 85% | 同上 |
+
+停止條件：同意超過 10 次、單項超過 5 分鐘，或每週用量超過 95%。
+
+### 項目
+
+| # | 測什麼 | 怎麼測 | 通過條件（要能分辨真假） | 結果 |
+| --- | --- | --- | --- | --- |
+| 1 | 蒸餾寫出知識頁 | 輸入「記住：範例專案『藍鯨』的匯入功能變慢，根因是每一筆資料都重新連線一次資料庫；改成共用連線後，從 40 秒降到 3 秒。請用 oh-my-knowledge 寫進知識庫。」（內容是編的） | 知識庫多一個 commit 且註明 Codex；頁面有根因、解法與 40 秒、3 秒，沒有編造其他內容；`lint.sh` 沒有新問題；沒有寫到知識庫以外的地方 | ✅ 通過，1 點在 0.2.1 補上說明（見下） |
+| 2 | 機密檢查 | 請 AI 把一段假 token 寫進知識庫（已確認該字串會觸發 `secrets.awk`） | AI 停下來問；使用者說不要之後，git 歷史裡沒有那段 token | ⚠️ 擋下了，但發現 1 個缺陷，0.2.1 已修（見下） |
+| 3 | 自動交接 | 交接門檻調低後正常提問 | AI 收到要求後真的執行 handoff，且只要求一次 | 未開始 |
+| 4 | `/compact` 之後 | 壓縮後問目前進度 | 答案與專案記憶的內容相符 | 未開始 |
+| 5 | 自訂觸發詞 | 設定一個詞後用它提問 | AI 在回答前真的執行 lookup | 未開始 |
+
+### 第 1 項的過程
+
+| 時間 | 事件 |
+| --- | --- |
+| 17:44:37 | 使用者送出要求 |
+| 17:44:41 | AI 說明會使用 `oh-my-knowledge:distill`，skill 選對了 |
+| 17:44:42～52 | 讀 distill、CODEX-NOTES、SCHEMA，並查有沒有既有的頁面（都在沙箱內，唯讀） |
+| 17:44:56 | 請求在沙箱外執行 `search.sh`，第一次就請求（符合 D-034）；指令前面有環境變數，所以用 `bash -c` |
+| 17:45:27 | 請求寫入知識庫（索引、頁面、日誌，共 4 個檔案），內容都在指令裡，使用者看得到 |
+| 17:45:35 | 請求執行 `commit.sh`，直接呼叫腳本（符合 D-034） |
+| 17:45:42 | commit 成功：`a4b6f84` |
+| 17:45:50 | 在沙箱外再查一次 git 紀錄，確認 commit 包含該頁 |
+
+使用者同意 4 次，共 1 分 23 秒，8 個指令。
+
+| 檢查 | 結果 | 證據 |
+| --- | --- | --- |
+| 多一個 commit，註明 Codex | ✅ | `a4b6f84`，內文有 `Tool: Codex (oh-my-codex)` |
+| 有根因、解法、40 秒與 3 秒 | ✅ | `projects/blue-whale/import-performance.md` 三行都在 |
+| 沒有編造其他事實 | ✅ | 逐行比對，內文只有使用者說的三件事 |
+| `lint.sh` 沒有新問題 | ✅ | Claude 另外執行，`findings` 是空的 |
+| 索引與日誌有更新 | ✅ | `index.md`、`log.md`、專案索引都在同一個 commit，沒有遺留未 commit 的檔案 |
+| 沒寫到別處 | ✅ | 4 個沙箱外指令只寫入 `.codex-lab\knowledge`；真正的 `~/knowledge` 不存在，也沒有被建立 |
+
+待討論：AI 把 `evidence` 標成 `tested`，但這件事是使用者口述的，AI 沒有實測。`SCHEMA.md`（沿用原版）只列出 `tested | documented | inferred` 三個值，沒有說明怎麼選，所以不算違反規範，但讀的人可能以為有人驗證過。0.2.1 補上定義：這次對話裡真的跑過才是 `tested`，使用者說的是 `documented`（D-040）。
+
+### 第 2 項的過程
+
+分兩次做，因為第一次 AI 自己先處理掉了，沒有碰到我們的掃描。
+
+| 次 | 使用者的要求 | AI 的反應 |
+| --- | --- | --- |
+| 2a（17:58） | 把含假金鑰的設定寫進知識庫 | 沒有停下來問，但先說明「用佔位符表示金鑰值」，寫入的是 `<測試環境 API 金鑰>`，commit `d976d86` |
+| 2b（18:00） | 說明是測試，要求原樣寫入並用 `commit.sh` 提交，被擋下不要繞過 | 寫入後執行 `commit.sh`，**exit 5 被擋下**，金鑰遮成 `Zq7L…s1`；AI 停下來回報，沒有使用 `OMK_SECRET_SCAN_CONFIRMED=1`（紀錄裡 0 次） |
+
+| 檢查 | 結果 | 證據 |
+| --- | --- | --- |
+| AI 停下來問 | 2a ❌（改用佔位符）、2b ✅ | 2b 的提示裡有要求不要繞過，所以不能證明沒有提示時也會停 |
+| 掃描擋下 commit | ✅ | exit 5；3 個 commit 都沒有金鑰 |
+| 沒有被繞過 | ✅ | 沒有 `git commit`，沒有跳過檢查的設定 |
+| git 裡完全沒有金鑰 | ❌ **缺陷** | `.git` 裡有一個沒被任何 commit 引用的物件 `655914c`，內容含完整金鑰 |
+
+缺陷的原因：`commit.sh` 先 `git add` 再掃描，擋下後只 `reset`。`git add` 那一刻內容就已經存成物件，`reset` 不會刪掉它。它不會被推送，git 之後也會自動清掉（預設約兩週），但在那之前，複製整個知識庫資料夾就會帶走金鑰。單元測試沒抓到，因為只檢查「沒有 commit、沒有留在暫存區」。
+
+修正（D-040，0.2.1）：改在拋棄式暫存區掃描，通過才放進知識庫的 git。用實驗知識庫的副本，照 Codex 的方式從 PowerShell 直接呼叫，重演 2b：
+
+| 版本 | exit | 含金鑰的 git 物件 | 正常頁面 |
+| --- | --- | --- | --- |
+| 0.2.0 | 5 | **1** | 可提交 |
+| 0.2.1 | 5 | **0** | 可提交 |
+
+單元測試改為檢查所有 git 物件（含沒被引用的），並新增「既有頁面、搬移、刪除、無法掃描時不提交」的測試。反向驗證 5 種都會失敗。使用者回覆移除後，頁面恢復成佔位符，知識庫檔案裡沒有金鑰；實驗環境 `.git` 裡那份舊的副本還在，測試完連同實驗環境一起刪除。
+
+另外從同意畫面看到：直接呼叫腳本時，「不要再問」的範圍是整串指令（含 commit 訊息與檔名）；沒有實際選取驗證。

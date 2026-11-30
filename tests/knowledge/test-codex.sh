@@ -192,19 +192,62 @@ end_test
 
 # GOAL: a page that contains a credential is not committed into the KB history
 # (hard to scrub later): exit 5, no commit, nothing left staged, the token is
-# shown masked (D-020).
-# NEGATIVE CONTROL: delete the scan block in commit.sh -> exit 0 and a new commit.
+# shown masked (D-020), and no git object holds it, not even an unreachable one
+# (git add stores content that reset does not remove; D-040). The temporary scan
+# folder is gone afterwards.
+# NEGATIVE CONTROL: delete the scan block in commit.sh -> exit 0 and a new commit;
+# scan after git add in the real repository -> an object holds the key; keep the
+# scan folder -> left over.
 start_test "commit: a credential blocks the commit (exit 5, nothing committed or staged, masked)"
 reset_conf
 before="$(git -C "$KB" rev-list --count HEAD)"
 key="AKIA""QWERTYUIOPASDFGH"   # fake; split so secret scanners do not flag this file
 printf 'deploy notes\naws key %s\n' "$key" > "$KB/global/leak.md"
-bash "$SCRIPTS/commit.sh" 'add leak' global/leak.md >/dev/null 2>"$T/err"; rc=$?
+git -C "$KB" commit -q --allow-empty -m base
+before="$(git -C "$KB" rev-list --count HEAD)"
+mkdir -p "$T/tmp"
+holds_key() { # prints the git objects (reachable or not) whose content has the key
+  local o t
+  git -C "$KB" cat-file --batch-all-objects --batch-check='%(objectname) %(objecttype)' | tr -d '\r' | while read -r o t; do
+    [ "$t" = blob ] && git -C "$KB" cat-file -p "$o" | grep -qF "$key" && printf '%s ' "$o"
+  done
+}
+mkdir -p "$KB/global/sub"; printf 'also %s\n' "$key" > "$KB/global/sub/deep.md"
+TMPDIR="$T/tmp" bash "$SCRIPTS/commit.sh" 'add leak dir' global/sub >/dev/null 2>&1; rc=$?
+assert_eq 5 "$rc" "a directory is scanned too"
+rm -rf "$KB/global/sub"
+TMPDIR="$T/tmp" bash "$SCRIPTS/commit.sh" 'add leak' global/leak.md >/dev/null 2>"$T/err"; rc=$?
 assert_eq 5 "$rc" "exit code"
+assert_eq "" "$(holds_key)" "no git object may hold the key"
+assert_eq "" "$(ls -A "$T/tmp")" "the scan folder is removed"
 assert_eq "$before" "$(git -C "$KB" rev-list --count HEAD)" "no new commit"
 git -C "$KB" diff --cached --quiet || fail "nothing may stay staged"
 assert_file_contains "$T/err" "AWS access key" "the kind is reported"
 assert_file_not_contains "$T/err" "$key" "the full token must not be printed"
+end_test
+
+# GOAL: the scan sees a key added to a tracked page, a page that cannot be scanned
+# is not committed, and deletions and moves still commit through the scan.
+# NEGATIVE CONTROL: let commit.sh go on when the scan folder cannot be made -> a commit.
+start_test "commit: tracked pages are scanned; no scan, no commit; moves and deletions pass"
+reset_conf
+printf 'first line\n' > "$KB/global/page.md"
+bash "$SCRIPTS/commit.sh" 'add page' global/page.md >/dev/null 2>&1; assert_eq 0 "$?" "a clean page commits"
+key="AKIA""ZXCVBNMASDFGHJKL"
+printf 'first line\nkey %s\n' "$key" > "$KB/global/page.md"
+bash "$SCRIPTS/commit.sh" 'edit page' global/page.md >/dev/null 2>&1; assert_eq 5 "$?" "a key added to a tracked page"
+assert_eq "" "$(holds_key)" "no git object may hold the key"
+printf 'second line\n' > "$KB/global/page.md"
+before="$(git -C "$KB" rev-list --count HEAD)"
+mkdir -p "$T/stub"; printf '#!/bin/bash\ncase "$*" in *-d*) exit 1;; esac\nexec /usr/bin/mktemp "$@"\n' > "$T/stub/mktemp"; chmod +x "$T/stub/mktemp"
+PATH="$T/stub:$PATH" bash "$SCRIPTS/commit.sh" 'edit page' global/page.md >/dev/null 2>"$T/err"; rc=$?
+assert_eq 1 "$rc" "no scan folder"
+assert_eq "$before" "$(git -C "$KB" rev-list --count HEAD)" "not scanned, not committed"
+assert_file_contains "$T/err" "could not scan for secrets" "says why"
+mv "$KB/global/page.md" "$KB/global/moved.md"
+bash "$SCRIPTS/commit.sh" 'move page' global/page.md global/moved.md >/dev/null 2>&1; assert_eq 0 "$?" "a move commits"
+rm "$KB/global/moved.md"
+bash "$SCRIPTS/commit.sh" 'delete page' global/moved.md >/dev/null 2>&1; assert_eq 0 "$?" "a deletion commits"
 end_test
 
 # GOAL: the scan does not block ordinary notes about passwords (placeholders),

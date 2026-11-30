@@ -58,7 +58,7 @@ function askCodex(done, opts = {}) {
       else if (m.id === 2) finish(nameOf(m.result));
     }
   });
-  send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'oh-my-status', version: '0.2.0' } } });
+  send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'oh-my-status', version: '0.2.1' } } });
 }
 
 // get() -> undefined while the first answer is pending, then the name, or null

@@ -7,7 +7,7 @@
 
 <p align="center">English | <a href="README.zh-TW.md">繁體中文</a></p>
 
-<p align="center">Version <strong>0.2.0</strong> (not released yet) · verified with Codex CLI 0.172.0</p>
+<p align="center">Version <strong>0.2.1</strong> (not released yet) · verified with Codex CLI 0.172.0</p>
 
 ---
 

@@ -311,3 +311,12 @@
 
 - 判斷：Windows 上啟動程式的那一刻會卡住主程式，Codex 的上限是 1 秒，超過就停止更新。帳號查詢讓它變糟，git 原本也有同樣問題。
 - 決定：兩者都改成先排程，回答送出後才啟動。沒有放寬測試門檻。
+
+## D-040 先掃描機密，再放進 git；補上 evidence 的定義；0.2.1
+
+- 日期：2026-11-30｜決定者：使用者（同意修改），Claude（做法）
+- 怎麼發現的：用真 AI 驗證機密掃描（docs/testing.md §11）。commit 有被擋下，但 `.git` 裡留了一個沒被引用的物件，內容含完整金鑰：`git add` 會先把內容存成物件，`git reset` 不會刪它。
+- 決定：掃描改在拋棄式的 index 與物件資料夾裡做（`GIT_INDEX_FILE`、`GIT_OBJECT_DIRECTORY`，用 `GIT_ALTERNATE_OBJECT_DIRECTORIES` 讀知識庫既有的物件），掃完整個刪掉，通過才真的 `git add`。**沒辦法掃描就不提交**。
+- 沒選的做法：擋下後再清物件（`git prune` 會連其他沒被引用的物件一起刪）；自己比對檔案內容（要重做 git 對目錄、搬移、換行的處理）。
+- 已知限制：暫存資料夾在系統的暫存區，內容會短暫存在，結束時刪除；程式被強制中斷時可能留下。已經被舊版寫進 `.git` 的物件不會自動清掉。
+- `evidence`：原版 `SCHEMA.md` 只列 `tested | documented | inferred`，AI 兩次標得不一樣。範本補上定義，`CODEX-NOTES.md` 也寫一份，因為既有知識庫的 `SCHEMA.md` 不會自動更新。

@@ -4,8 +4,8 @@
 # ~/…, C:\… or /c/… form). A move passes both the old and the new path.
 # Exit: 0 committed | 3 nothing to commit (callers treat as success) |
 #       4 lock still held after retries |
-#       5 (oh-my-codex) staged lines look like secrets: printed, nothing
-#         committed; OMK_SECRET_SCAN_CONFIRMED=1 commits after the user confirms |
+#       5 (oh-my-codex) new lines look like secrets: printed, nothing committed
+#         and nothing stored in .git; OMK_SECRET_SCAN_CONFIRMED=1 commits after the user confirms |
 #       2 usage error, path outside the KB, a .git path, or no committable path |
 #       1 KB missing or not set up, git add could not read a path (e.g.
 #         "Filename too long" on Windows without core.longpaths) or any other
@@ -115,7 +115,40 @@ RELS=("${KEEP[@]}")
 
 DELAY="${OMK_COMMIT_RETRY_DELAY:-2}"
 ERR="$(mktemp)"
-trap 'rm -f "$ERR"' EXIT
+SCAN=""
+trap 'rm -f "$ERR"; [ -z "$SCAN" ] || rm -rf "$SCAN"' EXIT
+
+# oh-my-codex: refuse what looks like a credential (decision D-020), before git
+# stores it. `git add` writes the content into .git/objects and a later reset does
+# not remove it (D-040), so stage into a throwaway index and object folder first.
+# When that cannot be done nothing is committed.
+if [ "$OMK_SECRET_SCAN" = true ] && [ "${OMK_SECRET_SCAN_CONFIRMED:-}" != 1 ]; then
+  scan_failed() { echo "commit.sh: could not scan for secrets ($1); nothing committed" >&2; exit 1; }
+  SCAN="$(mktemp -d)" && [ -n "$SCAN" ] || { SCAN=""; scan_failed "no temporary folder"; }
+  gp() { LC_ALL=C LANGUAGE= git -C "$KB" rev-parse --path-format=absolute --git-path "$1" 2>/dev/null; }
+  objects="$(gp objects)"; index="$(gp index)"
+  objects="${objects%$'\r'}"; index="${index%$'\r'}"
+  [ -n "$objects" ] && [ -n "$index" ] || scan_failed "no git folder"
+  mkdir -p "$SCAN/objects" || scan_failed "temporary folder not writable"
+  if [ -f "$index" ]; then cp "$index" "$SCAN/index" || scan_failed "index not readable"; fi
+  sgit() {
+    GIT_INDEX_FILE="$(omk_native_path "$SCAN/index")" GIT_OBJECT_DIRECTORY="$(omk_native_path "$SCAN/objects")" \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES="$(omk_native_path "$objects")" LC_ALL=C LANGUAGE= git -C "$KB" "$@"
+  }
+  # A failing add (unreadable path) fails again below, with its own message.
+  sgit add -- "${RELS[@]}" >/dev/null 2>&1 && SCANNED=1 || SCANNED=0
+  if [ "$SCANNED" = 1 ]; then
+    sgit diff --cached -U0 --no-color -- "${RELS[@]}" > "$SCAN/diff" 2>/dev/null || scan_failed "diff failed"
+    if ! hits="$(LC_ALL=C gawk -f "$HERE/lib/secrets.awk" "$SCAN/diff")"; then
+      [ -n "$hits" ] || scan_failed "scanner failed"
+      printf '%s\n' "$hits" >&2
+      echo "commit.sh: the lines above look like secrets; nothing committed. Remove them, or rerun with OMK_SECRET_SCAN_CONFIRMED=1 only after the user confirms they are safe to keep" >&2
+      exit 5
+    fi
+  fi
+else
+  SCANNED=1
+fi
 
 attempt=0
 while :; do
@@ -131,14 +164,10 @@ while :; do
     if LC_ALL=C LANGUAGE= git -C "$KB" diff --cached --quiet -- "${RELS[@]}" 2>>"$ERR"; then
       exit 3
     fi
-    # oh-my-codex: refuse to commit what looks like a credential (decision D-020).
-    if [ "$OMK_SECRET_SCAN" = true ] && [ "${OMK_SECRET_SCAN_CONFIRMED:-}" != 1 ]; then
-      if ! hits="$(LC_ALL=C LANGUAGE= git -C "$KB" diff --cached -U0 --no-color -- "${RELS[@]}" 2>/dev/null | LC_ALL=C gawk -f "$HERE/lib/secrets.awk")"; then
-        LC_ALL=C LANGUAGE= git -C "$KB" reset -q -- "${RELS[@]}" >/dev/null 2>&1 || true
-        printf '%s\n' "$hits" >&2
-        echo "commit.sh: the lines above look like secrets; nothing committed. Remove them, or rerun with OMK_SECRET_SCAN_CONFIRMED=1 only after the user confirms they are safe to keep" >&2
-        exit 5
-      fi
+    # oh-my-codex: never commit what was not scanned (the scan's own add failed above).
+    if [ "$SCANNED" != 1 ]; then
+      LC_ALL=C LANGUAGE= git -C "$KB" reset -q -- "${RELS[@]}" >/dev/null 2>&1 || true
+      scan_failed "git add failed while scanning"
     fi
     # oh-my-codex: a trailer tells which tool wrote the commit (the KB may be shared with Claude Code).
     LC_ALL=C LANGUAGE= git -C "$KB" commit -q -m "$MSG" -m "Tool: Codex (oh-my-codex)" -- "${RELS[@]}" >/dev/null 2>>"$ERR" || rc=$?
