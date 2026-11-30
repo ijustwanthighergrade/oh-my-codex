@@ -63,9 +63,12 @@ function askCodex(done, opts = {}) {
 
 // get() -> undefined while the first answer is pending, then the name, or null
 // when there is no account name (not logged in, API key, no codex command).
+// Starting a process blocks for a moment (longest on Windows), so get() only
+// schedules the question: the read that calls it is answered first.
 function createAccount(deps = {}) {
   const ask = deps.ask || askCodex;
   const now = deps.now || Date.now;
+  const later = deps.later || setImmediate;
   let name;
   let asking = false;
   let askedAt = -Infinity;
@@ -74,7 +77,9 @@ function createAccount(deps = {}) {
       if (!asking && now() - askedAt >= REFRESH_MS) {
         asking = true;
         askedAt = now();
-        try { ask((n) => { asking = false; name = n; }); } catch { asking = false; name = null; }
+        later(() => {
+          try { ask((n) => { asking = false; name = n; }); } catch { asking = false; name = null; }
+        });
       }
       return name;
     },

@@ -11,9 +11,11 @@
 // A2 a read never waits for the answer, and it is asked again only later
 //   GOAL: the first read shows no name (not the computer's), later reads show
 //         the account; asking happens once per REFRESH_MS, never in parallel;
-//         a changed login is picked up.
+//         a changed login is picked up; the question starts after the read
+//         was answered (starting a process blocks, seen as a 360 ms read).
 //   NEGATIVE CONTROL: in createAccount drop the asking flag -> fails; drop the
-//         REFRESH_MS check -> fails; in statusline.js pass null while pending -> fails.
+//         REFRESH_MS check -> fails; in statusline.js pass null while pending -> fails; call ask()
+//         directly instead of later() -> fails.
 // A3 USER_NAME and SHOW_USER=false never start Codex
 //   GOAL: no process is started for a name that is not shown.
 //   NEGATIVE CONTROL: in statusline.js call account.get() always -> fails.
@@ -76,9 +78,18 @@ test('A1 account name from account/read; null otherwise; nothing left running', 
 test('A2 reads never wait; asked once per refresh; a new login is picked up', () => {
   let now = 0;
   const pending = [];
-  const account = createAccount({ ask: (done) => pending.push(done), now: () => now });
+  const queue = [];
+  let duringRead = 0;
+  let reading = false;
+  const account = createAccount({ ask: (done) => { if (reading) duringRead += 1; pending.push(done); }, now: () => now, later: (f) => queue.push(f) });
   const s = createServer({ git: { get: () => null }, heartbeat: () => null, account, conf: () => ({ ...DEFAULTS, LAYOUT: 'pure' }) });
-  const footer = () => treeText(JSON.parse(s.handle(readRequest(1, REAL_SNAPSHOT)).result.contents[0].text));
+  const footer = () => {
+    reading = true;
+    const t = treeText(JSON.parse(s.handle(readRequest(1, REAL_SNAPSHOT)).result.contents[0].text));
+    reading = false;
+    while (queue.length) queue.shift()();   // what setImmediate does once the reply is out
+    return t;
+  };
   assert.ok(!footer().includes('user:'), `no name before the answer: ${footer()}`);
   now += REFRESH_MS * 2;
   footer();
@@ -95,6 +106,7 @@ test('A2 reads never wait; asked once per refresh; a new login is picked up', ()
   assert.strictEqual(pending.length, 3);
   pending[2](null);
   assert.ok(footer().includes(`user:${os.userInfo().username}`), 'no account -> computer name');
+  assert.strictEqual(duringRead, 0, 'never start Codex before the read is answered');
 });
 
 test('A3 USER_NAME and SHOW_USER=false never ask', () => {

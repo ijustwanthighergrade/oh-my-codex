@@ -68,7 +68,7 @@ function toTree(lines, theme, warning) {
   const rows = lines.filter((l) => Array.isArray(l) && l.length > 0).map((l) => lineToLeaves(l, theme));
   if (warning) {
     const mark = { type: 'text', props: { color: 'yellow', weight: 'bold' }, children: [String(warning)] };
-    rows[0] = rows[0] ? [mark, ' ', ...rows[0]] : [mark];
+    rows[0] = rows[0] ? [mark, ' | ', ...rows[0]] : [mark];
   }
   if (rows.length === 0) return null;
   return { type: 'text', children: rows.flatMap((r, i) => (i === 0 ? r : ['\n', ...r])) };
@@ -85,7 +85,7 @@ function toAnsi(lines, theme, warning) {
   const out = [];
   lines.filter((l) => Array.isArray(l) && l.length > 0).forEach((l, i) => {
     let s = '';
-    if (i === 0 && warning) s += `\x1b[30;43m ${warning} \x1b[0m `;
+    if (i === 0 && warning) s += `\x1b[1;33m${warning}\x1b[0m | `;
     for (const p of mergeParts(l, theme)) {
       if (p.color) {
         const n = parseInt(p.color.slice(1), 16);

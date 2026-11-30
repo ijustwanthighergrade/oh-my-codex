@@ -45,7 +45,14 @@ node tools/negative-controls.js      # 反向驗證（約 7 分鐘）
 
 CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46350129243)（commit `1efdd54`）。
 
-之後：CI [執行 46372653984](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46372653984)（commit `ca5455d`）兩台都通過，狀態列增為 31 個。D-034 再新增 1 個 knowledge/codex 測試（15 個），本機通過，尚未經過 CI。
+上表是 2026-11-30 中午、新增測試之前的數字。之後的版本：
+
+| commit | 內容 | knowledge/codex | 知識庫合計 | 狀態列 | CI（Ubuntu、Windows） |
+| --- | --- | --- | --- | --- | --- |
+| `ca5455d` | 狀態列修正、README 改寫 | 14 | 237 | 31 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46372653984) |
+| `13f36c7` | 沙箱外執行（D-034） | 15 | 238 | 31 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46377646025) |
+| `799bd93` | 登入帳號名稱（D-037） | 15 | 238 | 34 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46379023319) |
+| `cbae7dd` | 0.2.0（D-038） | 16 | 239 | 35 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46387709494) |
 
 **結論：** CI 的 Ubuntu 與 Windows 全部通過。本機在 `TMPDIR` 為 `/tmp` 時有 17 個失敗，2026-11-27 在「原封不動匯入的原版」上也有同樣的 17 個，不是移植造成的。
 
@@ -110,7 +117,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | skill 裡殘留 Claude 專屬的 ${CLAUDE_SESSION_ID} | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
 | handoff step 4: marker gets max(r, c); 0 only when both invalid | handoff 守門條件沒擋未填的 <session id> | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
 
-基準（沒有弄壞）：14 個測試全部通過。16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。最後兩列是針對 §10 的兩個 bug 加的控制組，其中一列用的是原版移植過來的 `test-skills.sh`。
+基準（沒有弄壞）：11/27 為 14 個、2026-11-30 為 16 個測試全部通過。11/27 的 16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。最後兩列是針對 §10 的兩個 bug 加的控制組，其中一列用的是原版移植過來的 `test-skills.sh`。
 
 ## 5. 反向驗證抓到的「空轉測試」
 
@@ -155,20 +162,21 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 
 **還不知道的：** CI 的 Windows 為什麼不受影響，沒有查。實際使用時，知識庫預設在家目錄，不在 `/tmp`，所以影響有限。
 
-## 8. 狀態列測試（35 個；2026-11-30 新增 M1、L3、R6～R11、A1～A3、V1，§3 是新增前的結果）
+## 8. 狀態列測試（36 個；2026-11-30 新增 M1、L3、R6～R11、A1～A3、V1、G5，§3 是新增前的結果）
 
 - 位置：`tests/status/*.test.js`，以 `node --test "tests/status/*.test.js"` 執行。
 - M1（`package.test.js`）：照 Codex 的規則啟動 `.mcp.json` 宣告的 server。反向驗證 3 種：用回 `${PLUGIN_ROOT}`、拿掉 `cwd`、拿掉 `env_vars`，都會失敗（D-032）。
-- L3（`limits.test.js`）：間距和換行符合 Codex 0.172 的規則。L2 改為照真 Codex 的反應檢查。反向驗證：L2 三種、L3 兩種、H2 一種，都會失敗（D-033）。
+- L3（`limits.test.js`）：間距和換行符合 Codex 0.172 的規則。L2 改為照真 Codex 的反應檢查。反向驗證：L2 三種、L3 兩種、H2 一種，都會失敗（D-033）。2026-11-30 H2 也檢查提醒與模型名稱之間有 `|`。
 - R6（`render.test.js`）：每個數字都緊跟在自己的標籤後面（D-035）。反向驗證 3 種，都會失敗。
 - R7：窄畫面換行時，標籤、條和數字不會被拆開。反向驗證 1 種，會失敗。
 - R8：`fancy` 在 80 欄的最壞情況也放得下（真 Codex 最多顯示 3 行）。反向驗證 1 種，會失敗。
 - R9：名稱的自訂、預設、隱藏與惡意內容；R10：預設不含圖示字元；R11：資料夾與分支都有標示（D-036）。反向驗證：名稱與設定 9 種、標示 7 種，都會失敗。
 - A1～A3（`account.test.js`）：登入帳號名稱（D-037）。用假的 codex 程式測，不會碰到真的帳號。
 - V1（`version.test.js`）：README、兩個外掛與狀態列程式的版本一致。反向驗證 5 種，都會失敗。
+- G5 與 A2：git、帳號的程式都在回答之後才啟動。起因是 G1 偶爾失敗；加壓 24 次時 G1 失敗 8 次（最慢 785 ms），查出是啟動程式會卡住，沒有放寬門檻（D-037、D-039）。
 - 這組測試原本全過，真機卻失敗：檢查程式和測試都照同一份錯的規格寫。
 - 每個測試的目標與反向驗證寫在各檔開頭；28 種弄壞方式的結果在 [tests/status/NEGATIVE_CONTROLS.md](../tests/status/NEGATIVE_CONTROLS.md)。
-- 由子 agent 撰寫，我另外親自重跑，結果同樣是 23/23 通過，並審查了讀取路徑的錯誤處理（每一層都有退路，git 在背景執行）。
+- 由子 agent 撰寫，11/27 我另外親自重跑，結果同樣是 23/23 通過，並審查了讀取路徑的錯誤處理（每一層都有退路，git 在背景執行）。
 
 ## 9. 在真的 Codex 裡的端對端測試
 
@@ -181,12 +189,15 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 心跳檔 | ✅ | 內容 `{"version":"0.1.0","event":"SessionStart",…}` |
 | 用量（不靠狀態列） | ✅ | `ctx-<sid>` 內容為 `4 475000`（4%，上限 475,000） |
 | 中文提問觸發查詢提醒 | ✅ | Codex session 紀錄檔：中文提問原樣保存，提醒確實注入 1 次 |
-| AI 實際執行 skill 指令 | ⚠️ 只在沙箱外成功 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn；15:12 再執行一次，結果相同。`mxc` 裡 Git Bash 無法啟動（D-034）。distill 等其他 skill 還沒驗證 |
+| AI 實際執行 skill 指令 | ⚠️ 只驗證了 doctor，且只在沙箱外成功 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn；15:12 再執行一次，結果相同。`mxc` 裡 Git Bash 無法啟動（D-034）。distill 等其他 skill 還沒驗證 |
 | 外掛的 MCP server 啟動 | ✅（2026-11-30 修正後） | 原寫法 `${PLUGIN_ROOT}` 不會被代換，無法啟動（D-032）。修正後使用者能在 `/statusline` 選到 oh-my-status |
 | 狀態列在 Codex 裡顯示 | ✅（2026-11-30 修正後） | 更正：實驗 3 顯示的是實驗用的程式，不是這個外掛。外掛送的內容被 Codex 0.172.0 拒收（`Read(Tree)`）。修正後，用虛擬終端機執行真的 Codex，6 種版型和 hook 警告都正常顯示（D-033）。使用者的畫面也正常顯示模型、資料夾、分支與兩個額度（`default` 版型）；context 在第一次提問前是 `?`，提問後變成 `2%`。一開始圖示因沒有 Nerd Font 顯示為 `�`；改用 emoji 後，使用者的畫面確認 👤📁🌿、標籤與細線都正常（截圖：images/statusline.png） |
 | 自訂觸發詞（假模型） | ✅ 2026-11-30 | 沒設定時請求裡沒有提醒；設定「blue whale」後出現 1 次；無關的話不增加 |
 | 自動交接（假模型） | ✅ 2026-11-30 | 用量 1% 不要求；75% 要求 1 次後不重複；97% 再要求 1 次。兩次執行裡有一次晚一輪觸發（已知限制） |
-| hook 失效提醒（假模型） | ✅ 2026-11-30 | 升級後不信任：沒有注入，狀態列顯示「hooks 需重新信任」，doctor 為 fail；重新信任後恢復 |
+| 登入帳號名稱 | ✅ 2026-11-30 | 使用者的畫面顯示登入帳號名稱，不是電腦名稱 |
+| hook 失效提醒（使用者的畫面） | ✅ 2026-11-30 | 升到 0.2.0 後先不信任：出現黃字；信任並送出訊息後消失，心跳檔從 0.1.0 變成 0.2.0 |
+| D-034：第一次就請求（真模型） | ✅ 2026-11-30 17:04 | session 紀錄：AI 只發出一次指令，就是 `require_escalated` 的直接呼叫 doctor.sh；16 秒完成（改之前 1 分 40 秒） |
+| hook 失效提醒（假模型） | ✅ 2026-11-30 | 升級後不信任：沒有注入，狀態列顯示「hooks 需重新信任」（當時的文字，現為 `⚠ trust hooks: /hooks`），doctor 為 fail；重新信任後恢復 |
 | `/compact` 後補回（假模型） | ✅ 2026-11-30 修正後 | 修正前各出現 2 份，修正後 1 份（D-038） |
 
 「假模型」指：真的 Codex 0.172.0 畫面、真的外掛與 hook，模型換成本機照劇本回話的程式，並記錄 Codex 實際送出的內容。驗證的是 hook 的機制，不是 AI 會不會照做。

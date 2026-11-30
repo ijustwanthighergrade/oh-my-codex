@@ -143,3 +143,20 @@ test('G4 porcelain v2 output is counted like oh-my-claude', () => {
   const extra = '\n2 R. N... 100644 100644 100644 a b R100 new\told\n1 A. N... 000000 100644 100644 0 a added.txt\nu UU N... 1 2 3 4 a b c conflict.txt\n';
   assert.deepStrictEqual(parsePorcelainV2(lines + extra), { add: 3, mod: 5, del: 1, ahead: 4, behind: 0 });
 });
+
+// G5 git starts only after the read was answered
+//   GOAL: starting a process blocked the first read for up to 785 ms on a busy
+//         machine (Codex allows 1 s), so get() must only schedule it.
+//   NEGATIVE CONTROL: in git.js call runner directly instead of later() -> fails.
+test('G5 get() schedules git instead of starting it', () => {
+  const root = makeRepo('g5');
+  const queue = [];
+  let started = 0;
+  const git = createGitInfo({ runner: (r, cb) => { started += 1; cb(null, ''); }, later: (f) => queue.push(f) });
+  assert.strictEqual(git.get(root).branch, 'feat/x', 'branch at once');
+  assert.deepStrictEqual([started, queue.length], [0, 1], 'scheduled, not started');
+  git.get(root);
+  assert.strictEqual(queue.length, 1, 'scheduled once while pending');
+  queue.shift()();
+  assert.strictEqual(started, 1);
+});

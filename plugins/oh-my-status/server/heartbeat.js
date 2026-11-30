@@ -10,7 +10,7 @@ const path = require('path');
 const paths = require('./paths');
 
 const PLUGIN = 'oh-my-knowledge';
-const WARNING = 'hooks 需重新信任 /hooks';
+const WARNING = '⚠ trust hooks: /hooks';
 const CACHE_MS = 5000;
 
 // "1.2.3" or "1.2.3-rc.1" -> comparable parts, else null.

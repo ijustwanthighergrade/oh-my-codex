@@ -96,11 +96,14 @@ function defaultRunner(root, cb) {
   }, (err, stdout) => cb(err, stdout));
 }
 
-// createGitInfo({ runner, now }) -> { get(cwd), entries }
-// runner(root, cb(err, stdout)) must be asynchronous.
+// createGitInfo({ runner, now, later }) -> { get(cwd), entries }
+// runner(root, cb(err, stdout)) must be asynchronous. It is started through later()
+// (setImmediate), after the read was answered: starting a process blocks for a
+// moment, longest on a busy Windows machine.
 function createGitInfo(opts = {}) {
   const runner = opts.runner || defaultRunner;
   const now = opts.now || Date.now;
+  const later = opts.later || (opts.runner ? (f) => f() : setImmediate);
   const entries = new Map();   // root -> { counts, at, stamp, running }
 
   function refresh(repo, entry, stamp) {
@@ -116,7 +119,7 @@ function createGitInfo(opts = {}) {
       entry.counts = err ? null : parsePorcelainV2(stdout);
       entry.countsStamp = stamp;
     };
-    try { runner(repo.root, finish); } catch (e) { finish(e); }
+    later(() => { try { runner(repo.root, finish); } catch (e) { finish(e); } });
   }
 
   function get(cwd) {

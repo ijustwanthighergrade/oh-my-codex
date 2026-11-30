@@ -98,7 +98,7 @@ AI 會檢查工具、建立 `~/knowledge` 資料夾，並列出所有設定。�
 
 ![doctor 的結果：沒有失敗，只提醒專案記憶是空的](docs/images/doctor.png)
 
-*在 Windows 的 `mxc` 沙箱裡，Codex 會先問能不能在沙箱外執行（原因見[常見問題](#常見問題)），這張是同意之後的結果。第一次交接前，`project-memory` 的提醒是正常的。*
+*在 Windows 的 `mxc` 沙箱裡，Codex 會先問能不能在沙箱外執行（原因見[常見問題](#常見問題)），同意之後就會看到這個結果。第一次交接前，`project-memory` 的提醒是正常的。*
 
 ## 使用知識庫
 
@@ -173,7 +173,7 @@ GPT-6.2-Sol high  user:amy  dir:my-app  git:feat/auth +3 ~5 -1 ↑2  ctx:42%  5h
 | --- | --- |
 | `/statusline` 裡沒有 oh-my-status | 確認 `codex plugin list` 顯示 `installed, enabled`，且 `node --version` 有印出版本，再**重新啟動** Codex。還是沒有，就執行 `$oh-my-status:status-setup`，裡面有備用做法 |
 | 選單顯示 `Unavailable` | 那個狀態列目前無法使用。改選 **oh-my-status**，或選 **Default status line** 回到內建狀態列 |
-| 知識庫沒反應，或升級後顯示 `Failed` | 輸入 `/hooks` 重新信任，再開新對話執行 `$oh-my-knowledge:doctor` |
+| 狀態列顯示 `⚠ trust hooks: /hooks`，知識庫沒反應，或升級後顯示 `Failed` | 輸入 `/hooks` 重新信任，再開新對話執行 `$oh-my-knowledge:doctor` |
 | Windows：出現 `windows sandbox failed` | 改用 Windows 內建的隔離功能啟動：`codex.cmd -c windows.sandbox=mxc`。不需要系統管理員，但要 Windows 11 24H2／25H2 的較新版本，見[官方說明](https://learn.chatgpt.com/docs/windows/windows-sandbox) |
 | Windows：執行知識庫 skill 時，Codex 問能不能在沙箱外執行 | 目前的限制：`mxc` 沙箱裡無法啟動 Git Bash，而知識庫的腳本要靠它。看清楚指令是 `oh-my-knowledge` 的腳本再同意；不同意的話，那個動作就不會執行。**不要對 `bash.exe -c` 開頭的指令選「一律允許」**，那等於允許任何指令 |
 | Windows：`codex` 被執行原則擋下 | 改打 `codex.cmd` |
