@@ -192,7 +192,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 
 ## 9. 在真的 Codex 裡的端對端測試
 
-實驗環境：獨立的 `CODEX_HOME`（`%USERPROFILE%\.codex-lab`），從本 repo 的外掛商店安裝，跟使用者平常的 Codex 完全分開。
+實驗環境：獨立的 `CODEX_HOME`（`%USERPROFILE%\.codex-lab`），從本 repo 的外掛商店安裝，跟使用者平常的 Codex 完全分開。2026-12-01 驗證結束後已刪除；測試記錄與 session 紀錄備份在使用者的電腦，不公開。
 
 | 項目 | 結果 | 證據 |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 心跳檔 | ✅ | 內容 `{"version":"0.1.0","event":"SessionStart",…}` |
 | 用量（不靠狀態列） | ✅ | `ctx-<sid>` 內容為 `4 475000`（4%，上限 475,000） |
 | 中文提問觸發查詢提醒 | ✅ | Codex session 紀錄檔：中文提問原樣保存，提醒確實注入 1 次 |
-| AI 實際執行 skill 指令 | ⚠️ 只驗證了 doctor，且只在沙箱外成功 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn；15:12 再執行一次，結果相同。`mxc` 裡 Git Bash 無法啟動（D-034）。distill 等其他 skill 還沒驗證 |
+| AI 實際執行 skill 指令 | ⚠️ 只能在沙箱外成功（D-034）；setup 與 lint 沒有用真 AI 驗證 | 2026-11-30 使用者執行 doctor：在 `mxc` 沙箱裡失敗（exit 1），使用者同意在沙箱外執行後成功，4 項 ok、1 項 warn；15:12 再執行一次，結果相同。`mxc` 裡 Git Bash 無法啟動（D-034）。distill、handoff、lookup 見 §11 |
 | 外掛的 MCP server 啟動 | ✅（2026-11-30 修正後） | 原寫法 `${PLUGIN_ROOT}` 不會被代換，無法啟動（D-032）。修正後使用者能在 `/statusline` 選到 oh-my-status |
 | 狀態列在 Codex 裡顯示 | ✅（2026-11-30 修正後） | 更正：實驗 3 顯示的是實驗用的程式，不是這個外掛。外掛送的內容被 Codex 0.172.0 拒收（`Read(Tree)`）。修正後，用虛擬終端機執行真的 Codex，6 種版型和 hook 警告都正常顯示（D-033）。使用者的畫面也正常顯示模型、資料夾、分支與兩個額度（`default` 版型）；context 在第一次提問前是 `?`，提問後變成 `2%`。一開始圖示因沒有 Nerd Font 顯示為 `�`；改用 emoji 後，使用者的畫面確認 👤📁🌿、標籤與細線都正常（截圖：images/statusline.png） |
 | 自訂觸發詞（假模型） | ✅ 2026-11-30 | 沒設定時請求裡沒有提醒；設定「blue whale」後出現 1 次；無關的話不增加 |
@@ -281,7 +281,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 索引與日誌有更新 | ✅ | `index.md`、`log.md`、專案索引都在同一個 commit，沒有遺留未 commit 的檔案 |
 | 沒寫到別處 | ✅ | 4 個沙箱外指令只寫入 `.codex-lab\knowledge`；真正的 `~/knowledge` 不存在，也沒有被建立 |
 
-待討論：AI 把 `evidence` 標成 `tested`，但這件事是使用者口述的，AI 沒有實測。`SCHEMA.md`（沿用原版）只列出 `tested | documented | inferred` 三個值，沒有說明怎麼選，所以不算違反規範，但讀的人可能以為有人驗證過。0.2.1 補上定義：這次對話裡真的跑過才是 `tested`，使用者說的是 `documented`（D-040）。
+已處理（0.2.1）：AI 把 `evidence` 標成 `tested`，但這件事是使用者口述的，AI 沒有實測。`SCHEMA.md`（沿用原版）只列出 `tested | documented | inferred` 三個值，沒有說明怎麼選，所以不算違反規範，但讀的人可能以為有人驗證過。0.2.1 補上定義：這次對話裡真的跑過才是 `tested`，使用者說的是 `documented`（D-040）。
 
 ### 第 2 項的過程
 
@@ -401,3 +401,14 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 實驗組的答案提到「測試樣本檔名與測試日期」還沒決定，對照組沒有提到；兩組開場都收到同一份專案記憶。兩組都只有 1 次，能證明這次有效，不能算出成功率。查到的內容都來自專案記憶；實驗用的 workspace 沒有連結知識庫的 `blue-whale` 專案，所以這一項沒有測到「從知識庫頁面找到答案」。
 
 測試後已清除觸發詞與 `small.json`。
+
+### 還沒驗證的
+
+| 項目 | 說明 |
+| --- | --- |
+| 真 AI 從知識庫頁面找到答案 | 第 5 項查到的都來自專案記憶 |
+| 真 AI 執行 setup、lint | 腳本有測試，沒有用真 AI 走一遍 |
+| 同意畫面選「不要再問」 | 實際會放行多大範圍，沒有選取驗證 |
+| 路徑含單引號（例如 `O'Brien`） | 已知沒有處理（D-041） |
+| PowerShell 7 | 只驗證了 5.1 |
+| macOS | 沒有在真機跑過；CI 只有 Ubuntu 與 Windows |
