@@ -210,6 +210,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | hook 失效提醒（使用者的畫面） | ✅ 2026-11-30 | 升到 0.2.0 後先不信任：出現黃字；信任並送出訊息後消失，心跳檔從 0.1.0 變成 0.2.0 |
 | D-034：第一次就請求（真模型） | ✅ 2026-11-30 17:04 | session 紀錄：AI 只發出一次指令，就是 `require_escalated` 的直接呼叫 doctor.sh；16 秒完成（改之前 1 分 40 秒） |
 | hook 失效提醒（假模型） | ✅ 2026-11-30 | 升級後不信任：沒有注入，狀態列顯示「hooks 需重新信任」（當時的文字，現為 `⚠ trust hooks: /hooks`），doctor 為 fail；重新信任後恢復 |
+| 0.2.2 全新安裝 | ✅ 2026-12-01 16:30 | 在用完就刪的 `CODEX_HOME`，照 README 從 GitHub（`main`，`8e96c95`）安裝兩個外掛：43 + 19 個檔案與 `main` 相同，腳本沒有 CR；5 個 hook（用 `commandWindows`）、`conf.sh`、`init.sh`、`search.sh`、`mark-handoff.sh` 都是 exit 0，狀態列程式回應 0.2.2。沒有登入，所以沒有看畫面；`PostModelRequest` 的用量檔沒有檢查 |
 | `/compact` 後補回（假模型） | ✅ 2026-11-30 修正後 | 修正前各出現 2 份，修正後 1 份（D-038） |
 
 「假模型」指：真的 Codex 0.172.0 畫面、真的外掛與 hook，模型換成本機照劇本回話的程式，並記錄 Codex 實際送出的內容。驗證的是 hook 的機制，不是 AI 會不會照做。
