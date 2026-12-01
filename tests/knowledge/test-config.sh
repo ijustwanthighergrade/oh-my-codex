@@ -11,10 +11,32 @@ REPO_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
 LIB="$REPO_ROOT/plugins/oh-my-knowledge/scripts/lib/common.sh"
 
+# oh-my-codex: Codex has no CLAUDE_PLUGIN_OPTION_* settings; the same values come
+# from knowledge.conf (decision D-015). cenv works like env, but every
+# CLAUDE_PLUGIN_OPTION_<KEY>=value assignment becomes a "KEY=value" line of a
+# fresh OMK_CONF file, so the upstream table below tests the same values
+# through the Codex settings path. Lower-case keys are not read from the file.
+cenv() {
+  local conf a pre=() rest=() in_cmd=0
+  conf="$(mktemp)"
+  for a in "$@"; do
+    if [ "$in_cmd" = 1 ]; then rest+=("$a"); continue; fi
+    case "$a" in
+      CLAUDE_PLUGIN_OPTION_*=*) printf '%s\n' "${a#CLAUDE_PLUGIN_OPTION_}" >> "$conf" ;;
+      -i|*=*) pre+=("$a") ;;
+      *) in_cmd=1; rest+=("$a") ;;
+    esac
+  done
+  env "${pre[@]}" OMK_CONF="$conf" "${rest[@]}"
+  local rc=$?
+  rm -f "$conf"
+  return $rc
+}
+
 # run_case <id> [VAR=value ...] -> "id|KB|REMINDER|AUTO_HANDOFF|THRESHOLD|STALE_DAYS"
 run_case() {
   local id="$1" out; shift
-  out="$(env -i PATH="$PATH" HOME="/h/home" "$@" bash -c '. "$1"; omk_config; printf "%s|%s|%s|%s|%s" "$OMK_KNOWLEDGE_DIR" "$OMK_LOOKUP_REMINDER" "$OMK_AUTO_HANDOFF" "$OMK_AUTO_HANDOFF_THRESHOLD" "$OMK_LINT_STALE_DAYS"' _ "$LIB")"
+  out="$(cenv -i PATH="$PATH" HOME="/h/home" "$@" bash -c '. "$1"; omk_config; printf "%s|%s|%s|%s|%s" "$OMK_KNOWLEDGE_DIR" "$OMK_LOOKUP_REMINDER" "$OMK_AUTO_HANDOFF" "$OMK_AUTO_HANDOFF_THRESHOLD" "$OMK_LINT_STALE_DAYS"' _ "$LIB")"
   printf '%s|%s\n' "$id" "$out"
 }
 
@@ -67,7 +89,7 @@ lit-env|/h/home/knowledge|true|false|70|90
 lit-opt|/h/home/knowledge|true|true|70|90
 prec-env-over-opt|/h/home/knowledge|true|true|55|90
 prec-upper-over-lower|/h/home/knowledge|true|true|44|90
-lower-only|/h/home/knowledge|true|true|33|90
+lower-only|/h/home/knowledge|true|true|70|90
 empty-env-falls-to-opt|/h/home/knowledge|true|true|44|90
 thr-10|/h/home/knowledge|true|true|10|10
 thr-29|/h/home/knowledge|true|true|29|29
@@ -99,12 +121,12 @@ fi
 end_test
 
 start_test "omk_config: OMK_AUTO_HANDOFF_REPEAT default, precedence, int normalisation (no clamping)"
-rep() { env -i PATH="$PATH" HOME="/h/home" "$@" bash -c '. "$1"; omk_config; printf %s "$OMK_AUTO_HANDOFF_REPEAT"' _ "$LIB"; }
+rep() { cenv -i PATH="$PATH" HOME="/h/home" "$@" bash -c '. "$1"; omk_config; printf %s "$OMK_AUTO_HANDOFF_REPEAT"' _ "$LIB"; }
 assert_eq "20" "$(rep)" "default"
 assert_eq "35" "$(rep CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_REPEAT=35)" "option"
 assert_eq "25" "$(rep OMK_AUTO_HANDOFF_REPEAT=25 CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_REPEAT=35)" "env over option"
 assert_eq "35" "$(rep OMK_AUTO_HANDOFF_REPEAT= CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_REPEAT=35)" "empty env falls to option"
-assert_eq "40" "$(rep CLAUDE_PLUGIN_OPTION_auto_handoff_repeat=40)" "lower-case option"
+assert_eq "20" "$(rep CLAUDE_PLUGIN_OPTION_auto_handoff_repeat=40)" "lower-case key is not read from knowledge.conf (Codex)"
 assert_eq "20" "$(rep CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_REPEAT=abc)" "non-numeric -> default"
 assert_eq "20" "$(rep 'OMK_AUTO_HANDOFF_REPEAT=${user_config.auto_handoff_repeat}')" "literal -> default"
 assert_eq "7" "$(rep CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_REPEAT=007)" "leading zeros normalised"
@@ -112,14 +134,14 @@ assert_eq "5" "$(rep CLAUDE_PLUGIN_OPTION_AUTO_HANDOFF_REPEAT=5)" "not clamped i
 end_test
 
 start_test "omk_config: ~\\ expands like ~/ (M1)"
-assert_eq "/h/home/knowledge" "$(env -i PATH="$PATH" HOME="/h/home" 'CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR=~\knowledge' bash -c '. "$1"; omk_config; printf %s "$OMK_KNOWLEDGE_DIR"' _ "$LIB")" "~\\knowledge"
-assert_eq "/h/home/a/b" "$(env -i PATH="$PATH" HOME="/h/home" bash -c '. "$1"; omk_resolve_dir "~\\a\\b"' _ "$LIB")" "resolve ~\\a\\b"
+assert_eq "/h/home/knowledge" "$(cenv -i PATH="$PATH" HOME="/h/home" 'CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR=~\knowledge' bash -c '. "$1"; omk_config; printf %s "$OMK_KNOWLEDGE_DIR"' _ "$LIB")" "~\\knowledge"
+assert_eq "/h/home/a/b" "$(cenv -i PATH="$PATH" HOME="/h/home" bash -c '. "$1"; omk_resolve_dir "~\\a\\b"' _ "$LIB")" "resolve ~\\a\\b"
 end_test
 
 start_test "omk_config: knowledge_dir validation (M2): accepted forms leave OMK_CONFIG_ERROR empty"
 cfg_err() { # <dir> [extra env…] -> "<rc>|<error>"
   local d="$1"; shift
-  env -i PATH="$PATH" HOME="/h/home" "$@" "CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR=$d" bash -c '. "$1"; omk_config; rc=$?; printf "%s|%s" "$rc" "$OMK_CONFIG_ERROR"' _ "$LIB"
+  cenv -i PATH="$PATH" HOME="/h/home" "$@" "CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR=$d" bash -c '. "$1"; omk_config; rc=$?; printf "%s|%s" "$rc" "$OMK_CONFIG_ERROR"' _ "$LIB"
 }
 for d in 'C:/x' 'C:\x' 'c:' '/x' '//omk-test.invalid/share' '~' '~/x' '~\x' 'D:/'; do
   assert_eq "0|" "$(cfg_err "$d")" "accepted: $d"
@@ -130,11 +152,11 @@ start_test "omk_config: relative knowledge_dir is a configuration error, still r
 CW="$(mktemp -d)"; mkdir -p "$CW/kb"
 for d in 'kb' './kb' 'kb\x' 'rel/dir' '../kb' 'C:kb' '~user/kb'; do
   got="$(cd "$CW" && cfg_err "$d")"
-  assert_eq "0|knowledge_dir must be an absolute path or start with ~/ (got: $d); run /oh-my-knowledge:setup" "$got" "rejected: $d (exists in cwd: $([ -d "$CW/$d" ] && echo yes || echo no))"
+  assert_eq "0|knowledge_dir must be an absolute path or start with ~/ (got: $d); run the oh-my-knowledge:setup skill" "$got" "rejected: $d (exists in cwd: $([ -d "$CW/$d" ] && echo yes || echo no))"
 done
 assert_eq "0|" "$(cfg_err '/x' OMK_CONFIG_ERROR=stale)" "stale exported OMK_CONFIG_ERROR cleared for a valid dir"
-got="$(env -i PATH="$PATH" HOME="/h/home" OMK_KNOWLEDGE_DIR=kb bash -c '. "$1"; omk_config; printf "%s" "$OMK_CONFIG_ERROR"' _ "$LIB")"
-assert_eq "knowledge_dir must be an absolute path or start with ~/ (got: kb); run /oh-my-knowledge:setup" "$got" "OMK_KNOWLEDGE_DIR env form is validated too"
+got="$(cenv -i PATH="$PATH" HOME="/h/home" OMK_KNOWLEDGE_DIR=kb bash -c '. "$1"; omk_config; printf "%s" "$OMK_CONFIG_ERROR"' _ "$LIB")"
+assert_eq "knowledge_dir must be an absolute path or start with ~/ (got: kb); run the oh-my-knowledge:setup skill" "$got" "OMK_KNOWLEDGE_DIR env form is validated too"
 rm -rf "$CW"
 end_test
 
@@ -159,7 +181,7 @@ end_test
 
 start_test "omk_config leaves PWD and OLDPWD unchanged (normal cwd)"
 D="$(mktemp -d)"; mkdir -p "$D/a" "$D/b" "$D/kb"
-OUT="$(cd "$D/a" && cd "$D/b" && bash -c '. "$1"; a="$PWD|$OLDPWD"; CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR="$2" omk_config; omk_resolve_dir "$2" >/dev/null; printf "%s" "$a=$PWD|$OLDPWD"' _ "$LIB" "$D/kb")"
+OUT="$(cd "$D/a" && cd "$D/b" && bash -c '. "$1"; a="$PWD|$OLDPWD"; OMK_KNOWLEDGE_DIR="$2"; omk_config; omk_resolve_dir "$2" >/dev/null; printf "%s" "$a=$PWD|$OLDPWD"' _ "$LIB" "$D/kb")"
 case "$OUT" in *"|"*"="*) BEFORE="${OUT%%=*}"; AFTER="${OUT#*=}"; assert_eq "$BEFORE" "$AFTER" "PWD|OLDPWD";; *) printf '    FAIL: bad output %q\n' "$OUT" >&2; TEST_FAILED=1;; esac
 OUT="$(cd "$D/a" && bash -c '. "$1"; unset OLDPWD; omk_resolve_dir "$2" >/dev/null; printf "%s" "${OLDPWD-unset}"' _ "$LIB" "$D/kb")"
 assert_eq "unset" "$OUT" "OLDPWD stays unset"
@@ -167,7 +189,7 @@ end_test
 
 start_test "omk_config from a deleted cwd leaves PWD and OLDPWD unchanged"
 mkdir -p "$D/gone"
-OUT="$(cd "$D/a" && cd "$D/gone" && bash -c '. "$1"; rmdir "$2" 2>/dev/null || { printf SKIP; exit 0; }; a="$PWD|$OLDPWD"; CLAUDE_PLUGIN_OPTION_KNOWLEDGE_DIR="$3" omk_config; r="$(omk_resolve_dir "$3")"; printf "%s" "$a=$PWD|$OLDPWD=$r=$OMK_KNOWLEDGE_DIR"' _ "$LIB" "$D/gone" "$D/kb" 2>/dev/null)"
+OUT="$(cd "$D/a" && cd "$D/gone" && bash -c '. "$1"; rmdir "$2" 2>/dev/null || { printf SKIP; exit 0; }; a="$PWD|$OLDPWD"; OMK_KNOWLEDGE_DIR="$3"; omk_config; r="$(omk_resolve_dir "$3")"; printf "%s" "$a=$PWD|$OLDPWD=$r=$OMK_KNOWLEDGE_DIR"' _ "$LIB" "$D/gone" "$D/kb" 2>/dev/null)"
 if [ "$OUT" = SKIP ]; then
   printf '    (skipped: cannot remove the cwd on this platform)\n'
 else

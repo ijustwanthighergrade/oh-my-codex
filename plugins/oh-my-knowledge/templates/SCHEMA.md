@@ -60,7 +60,7 @@ description: <trigger keywords + one-sentence scope>
 metadata:
   type: reference | feedback | user | project
   verified: YYYY-MM-DD        # last confirmed still true
-  evidence: tested | documented | inferred
+  evidence: tested | documented | inferred   # tested = run or measured in the session that wrote it; documented = stated by a document, a log or the user; inferred = concluded, not checked
   no_promote: <p>, <p>       # optional: lint judged "keep in this project" while linked from these projects
 ---
 ```

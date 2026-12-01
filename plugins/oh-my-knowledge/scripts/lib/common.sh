@@ -133,20 +133,44 @@ _omk_upper_into() {
   printf -v "$1" '%s' "$_r"
 }
 
-# _omk_pick <outvar> <ENV_VAR> <option_key> <default>:
-# env > CLAUDE_PLUGIN_OPTION_<UPPER key> > CLAUDE_PLUGIN_OPTION_<key as given> > default.
-# Both option lookups derive from the one key argument.
+# --- oh-my-codex: configuration (replaces Claude Code's CLAUDE_PLUGIN_OPTION_*) ---
+# Codex has no per-plugin settings UI, so settings live in a shell-style
+# KEY=value file, $OMK_CONF (default <OMX_HOME>/knowledge.conf), written by the
+# setup skill. Parser borrowed from oh-my-agy (MIT).
+
+# _omk_conf_load: parse $OMK_CONF into _OMK_C_<KEY> variables. The file is never
+# sourced or evaluated; only the known keys are read. Accepted line forms:
+# KEY=value, export KEY=value, optional single or double quotes around the
+# value, '#' comment lines, blank lines, CRLF. The last assignment wins. Fork-free.
+_OMK_CONF_KEYS="KNOWLEDGE_DIR LOOKUP_REMINDER LOOKUP_REMINDER_WORDS AUTO_HANDOFF AUTO_HANDOFF_THRESHOLD AUTO_HANDOFF_REPEAT LINT_STALE_DAYS LINT_FLAG_DAYS LINT_REMIND_AFTER_DISTILLS MAX_FILE_KB MAX_INDEX_LINE_CHARS SECRET_SCAN"
+_omk_conf_load() {
+  local _f="$OMK_CONF" _line _k _v _kk
+  for _kk in $_OMK_CONF_KEYS; do printf -v "_OMK_C_$_kk" '%s' ""; done
+  [ -f "$_f" ] && [ -r "$_f" ] || return 0
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    _line="${_line%$'\r'}"
+    _line="${_line#"${_line%%[![:space:]]*}"}"
+    case "$_line" in ''|'#'*) continue ;; esac
+    case "$_line" in "export "*) _line="${_line#export }"; _line="${_line#"${_line%%[![:space:]]*}"}" ;; esac
+    case "$_line" in *=*) ;; *) continue ;; esac
+    _k="${_line%%=*}"; _v="${_line#*=}"
+    _k="${_k%"${_k##*[![:space:]]}"}"
+    _v="${_v#"${_v%%[![:space:]]*}"}"
+    case "$_v" in
+      \"*) _v="${_v#\"}"; _v="${_v%%\"*}" ;;
+      \'*) _v="${_v#\'}"; _v="${_v%%\'*}" ;;
+      *) _v="${_v%%[[:space:]]#*}"; _v="${_v%"${_v##*[![:space:]]}"}" ;;
+    esac
+    case " $_OMK_CONF_KEYS " in *" $_k "*) printf -v "_OMK_C_$_k" '%s' "$_v" ;; esac
+  done < "$_f"
+}
+
+# _omk_pick <outvar> <KEY> <default>: env OMK_<KEY> (non-empty) > conf KEY > default.
 _omk_pick() {
-  local _var="$2" _key="$3" _def="$4" _v _o _up
-  _v="${!_var:-}"
-  if _omk_unset "$_v"; then
-    _omk_upper_into _up "$_key"
-    _o="CLAUDE_PLUGIN_OPTION_$_up"; _v="${!_o:-}"
-    if _omk_unset "$_v"; then
-      _o="CLAUDE_PLUGIN_OPTION_${_key}"; _v="${!_o:-}"
-    fi
-  fi
-  if _omk_unset "$_v"; then _v="$_def"; fi
+  local _ev="OMK_$2" _cv="_OMK_C_$2" _v
+  _v="${!_ev:-}"
+  if _omk_unset "$_v"; then _v="${!_cv:-}"; fi
+  if _omk_unset "$_v"; then _v="$3"; fi
   printf -v "$1" '%s' "$_v"
 }
 
@@ -173,46 +197,225 @@ omk_today() {
   export OMK_TODAY
 }
 
-# omk_config: set and export every OMK_* setting (plus OMC_STATE_DIR).
-# Precedence: env var (if non-empty and not a literal ${user_config.…}) >
-# CLAUDE_PLUGIN_OPTION_<KEY> > spec default. The platform never applies
-# userConfig defaults, so the default branch is the normal path for unset options.
-# Fork-free (hooks run it on every event); OMK_TODAY is lazy, see omk_today.
+# omk_config: set and export every OMK_* setting (plus OMX_HOME, OMK_CONF,
+# OMC_STATE_DIR). Precedence: env OMK_<KEY> (non-empty) > $OMK_CONF > default.
+# Paths follow Codex: CODEX_HOME (default ~/.codex) -> OMX_HOME (default
+# $CODEX_HOME/oh-my-codex). Fork-free (hooks run it on every event); OMK_TODAY
+# is lazy, see omk_today. The variable names OMK_CLAUDE_MD and OMC_STATE_DIR are
+# kept from upstream to keep the diff small; they now point at Codex locations.
 omk_config() {
-  local cc="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" t _v
-  _omk_pick t OMK_KNOWLEDGE_DIR knowledge_dir '~/knowledge'
+  local t _v ch
+  ch="${CODEX_HOME:-}"
+  _omk_unset "$ch" && ch="$HOME/.codex"
+  ch="${ch//\\//}"
+  OMX_HOME="${OMX_HOME:-}"
+  _omk_unset "$OMX_HOME" && OMX_HOME="$ch/oh-my-codex"
+  OMX_HOME="${OMX_HOME//\\//}"
+  OMK_CONF="${OMK_CONF:-}"
+  _omk_unset "$OMK_CONF" && OMK_CONF="$OMX_HOME/knowledge.conf"
+  _omk_conf_load
+  _omk_pick t KNOWLEDGE_DIR '~/knowledge'
   # Validate the picked raw value (backslashes as slashes) before resolving:
   # absolute = /…, X:/…, X:, or ~ / ~/…. Always assigned; omk_config still returns 0.
   OMK_CONFIG_ERROR=""
   _v="${t//\\//}"
   case "$_v" in
     /*|"~"|"~/"*|[A-Za-z]:|[A-Za-z]:/*) ;;
-    *) OMK_CONFIG_ERROR="knowledge_dir must be an absolute path or start with ~/ (got: $t); run /oh-my-knowledge:setup" ;;
+    *) OMK_CONFIG_ERROR="knowledge_dir must be an absolute path or start with ~/ (got: $t); run the oh-my-knowledge:setup skill" ;;
   esac
   _omk_resolve_into OMK_KNOWLEDGE_DIR "$t"
-  _omk_pick t OMK_LOOKUP_REMINDER lookup_reminder true; _omk_bool OMK_LOOKUP_REMINDER "$t" true
-  _omk_pick t OMK_AUTO_HANDOFF auto_handoff true; _omk_bool OMK_AUTO_HANDOFF "$t" true
-  _omk_pick t OMK_AUTO_HANDOFF_THRESHOLD auto_handoff_threshold 70; _omk_int OMK_AUTO_HANDOFF_THRESHOLD "$t" 70
-  _omk_pick t OMK_AUTO_HANDOFF_REPEAT auto_handoff_repeat 20; _omk_int OMK_AUTO_HANDOFF_REPEAT "$t" 20
-  _omk_pick t OMK_LINT_STALE_DAYS lint_stale_days 90; _omk_int OMK_LINT_STALE_DAYS "$t" 90
-  _omk_pick t OMK_LINT_FLAG_DAYS lint_flag_days 14; _omk_int OMK_LINT_FLAG_DAYS "$t" 14
-  _omk_pick t OMK_LINT_REMIND_AFTER_DISTILLS lint_remind_after_distills 10; _omk_int OMK_LINT_REMIND_AFTER_DISTILLS "$t" 10
-  _omk_pick t OMK_MAX_FILE_KB max_file_kb 8; _omk_int OMK_MAX_FILE_KB "$t" 8
-  _omk_pick t OMK_MAX_INDEX_LINE_CHARS max_index_line_chars 200; _omk_int OMK_MAX_INDEX_LINE_CHARS "$t" 200
+  _omk_pick t LOOKUP_REMINDER true; _omk_bool OMK_LOOKUP_REMINDER "$t" true
+  _omk_pick t LOOKUP_REMINDER_WORDS ''; OMK_LOOKUP_REMINDER_WORDS="$t"
+  _omk_pick t AUTO_HANDOFF true; _omk_bool OMK_AUTO_HANDOFF "$t" true
+  _omk_pick t AUTO_HANDOFF_THRESHOLD 70; _omk_int OMK_AUTO_HANDOFF_THRESHOLD "$t" 70
+  _omk_pick t AUTO_HANDOFF_REPEAT 20; _omk_int OMK_AUTO_HANDOFF_REPEAT "$t" 20
+  _omk_pick t LINT_STALE_DAYS 90; _omk_int OMK_LINT_STALE_DAYS "$t" 90
+  _omk_pick t LINT_FLAG_DAYS 14; _omk_int OMK_LINT_FLAG_DAYS "$t" 14
+  _omk_pick t LINT_REMIND_AFTER_DISTILLS 10; _omk_int OMK_LINT_REMIND_AFTER_DISTILLS "$t" 10
+  _omk_pick t MAX_FILE_KB 8; _omk_int OMK_MAX_FILE_KB "$t" 8
+  _omk_pick t MAX_INDEX_LINE_CHARS 200; _omk_int OMK_MAX_INDEX_LINE_CHARS "$t" 200
+  _omk_pick t SECRET_SCAN true; _omk_bool OMK_SECRET_SCAN "$t" true
+  # Env only, never from the file: set for one commit.sh call after the user
+  # confirmed that what the secret scan flagged may be committed (D-020).
+  OMK_SECRET_SCAN_CONFIRMED="${OMK_SECRET_SCAN_CONFIRMED:-}"
   OMK_AUTO_MEMORY_DIR="${OMK_AUTO_MEMORY_DIR:-}"
   _omk_unset "$OMK_AUTO_MEMORY_DIR" && OMK_AUTO_MEMORY_DIR=""
+  # Codex has no per-project memory, so oh-my-codex keeps it (oh-my-agy's scheme).
   OMK_AUTO_MEMORY_GLOB="${OMK_AUTO_MEMORY_GLOB:-}"
-  _omk_unset "$OMK_AUTO_MEMORY_GLOB" && OMK_AUTO_MEMORY_GLOB="$cc/projects/*/memory"
+  _omk_unset "$OMK_AUTO_MEMORY_GLOB" && OMK_AUTO_MEMORY_GLOB="$OMX_HOME/projects/*/memory"
+  # The user's global instruction file: Codex reads $CODEX_HOME/AGENTS.md.
   OMK_CLAUDE_MD="${OMK_CLAUDE_MD:-}"
-  _omk_unset "$OMK_CLAUDE_MD" && OMK_CLAUDE_MD="$cc/CLAUDE.md"
+  _omk_unset "$OMK_CLAUDE_MD" && OMK_CLAUDE_MD="$ch/AGENTS.md"
   OMC_STATE_DIR="${OMC_STATE_DIR:-}"
-  _omk_unset "$OMC_STATE_DIR" && OMC_STATE_DIR="$HOME/.claude/oh-my-claude/state"
+  _omk_unset "$OMC_STATE_DIR" && OMC_STATE_DIR="$OMX_HOME/state"
   OMK_TODAY="${OMK_TODAY:-}"
   _omk_unset "$OMK_TODAY" && OMK_TODAY=""
   OMK_JQ="${OMK_JQ:-}"
   _omk_unset "$OMK_JQ" && OMK_JQ="jq"
-  export OMK_KNOWLEDGE_DIR OMK_LOOKUP_REMINDER OMK_AUTO_HANDOFF OMK_AUTO_HANDOFF_THRESHOLD \
-    OMK_AUTO_HANDOFF_REPEAT OMK_LINT_STALE_DAYS OMK_LINT_FLAG_DAYS OMK_LINT_REMIND_AFTER_DISTILLS OMK_MAX_FILE_KB \
-    OMK_MAX_INDEX_LINE_CHARS OMK_AUTO_MEMORY_DIR OMK_AUTO_MEMORY_GLOB OMK_CLAUDE_MD \
-    OMC_STATE_DIR OMK_TODAY OMK_JQ OMK_CONFIG_ERROR
+  export OMX_HOME OMK_CONF OMK_KNOWLEDGE_DIR OMK_LOOKUP_REMINDER OMK_LOOKUP_REMINDER_WORDS OMK_AUTO_HANDOFF \
+    OMK_AUTO_HANDOFF_THRESHOLD OMK_AUTO_HANDOFF_REPEAT OMK_LINT_STALE_DAYS OMK_LINT_FLAG_DAYS \
+    OMK_LINT_REMIND_AFTER_DISTILLS OMK_MAX_FILE_KB OMK_MAX_INDEX_LINE_CHARS OMK_SECRET_SCAN \
+    OMK_AUTO_MEMORY_DIR OMK_AUTO_MEMORY_GLOB OMK_CLAUDE_MD OMC_STATE_DIR OMK_TODAY OMK_JQ OMK_CONFIG_ERROR
+}
+
+# --- Tool resolution and install hints, borrowed from oh-my-agy (MIT) ---
+# _omk_brew_fallback_allowed: true on macOS when PATH looks like a real system
+# PATH (contains /usr/bin or /bin), or when OMK_BREW_PREFIX is explicitly set.
+# Keeps isolated tests (PATH=<empty dir>) from accidentally picking up host tools.
+_omk_brew_fallback_allowed() {
+  [ -n "${OMK_BREW_PREFIX:-}" ] && return 0
+  case "${OMK_OSTYPE:-${OSTYPE:-}}" in
+    darwin*)
+      case ":${PATH:-}:" in
+        *:/usr/bin:*|*:/bin:*) return 0 ;;
+      esac ;;
+  esac
+  return 1
+}
+
+# _omk_brew_prefixes: prints candidate Homebrew prefixes, one per line.
+_omk_brew_prefixes() {
+  if [ -n "${OMK_BREW_PREFIX:-}" ]; then
+    printf '%s\n' "$OMK_BREW_PREFIX"
+  else
+    printf '%s\n' /opt/homebrew /usr/local
+  fi
+}
+
+# omk_install_hint <tool>...: prints a platform-appropriate install command for
+# one or more tools (gawk, find, jq, git). OMK_OSTYPE / OMK_PKG_MGR override
+# detection for tests.
+omk_install_hint() {
+  local _os="${OMK_OSTYPE:-${OSTYPE:-}}" _pkgs="" _t _p _seen=" "
+  case "$_os" in
+    darwin*)
+      for _t in "$@"; do
+        case "$_t" in
+          find|gfind|findutils) _p=findutils ;;
+          gawk) _p=gawk ;;
+          jq) _p=jq ;;
+          git) _p=git ;;
+          *) _p="$_t" ;;
+        esac
+        case "$_seen" in *" $_p "*) ;; *) _seen="$_seen$_p "; _pkgs="${_pkgs:+$_pkgs }$_p" ;; esac
+      done
+      printf 'brew install %s' "$_pkgs" ;;
+    msys*|cygwin*|mingw*|win*)
+      for _t in "$@"; do
+        case "$_t" in
+          jq) _p=jqlang.jq ;;
+          gawk|find|gfind|findutils|git) _p=Git.Git ;;
+          *) _p="$_t" ;;
+        esac
+        case "$_seen" in *" $_p "*) ;; *) _seen="$_seen$_p "; _pkgs="${_pkgs:+$_pkgs }$_p" ;; esac
+      done
+      printf 'winget install %s' "$_pkgs" ;;
+    *)
+      local _mgr=""
+      if [ -n "${OMK_PKG_MGR:-}" ]; then _mgr="$OMK_PKG_MGR"
+      elif command -v apt-get >/dev/null 2>&1; then _mgr=apt
+      elif command -v dnf >/dev/null 2>&1; then _mgr=dnf
+      elif command -v pacman >/dev/null 2>&1; then _mgr=pacman
+      elif command -v zypper >/dev/null 2>&1; then _mgr=zypper
+      elif command -v apk >/dev/null 2>&1; then _mgr=apk
+      elif command -v brew >/dev/null 2>&1; then _mgr=brew
+      fi
+      for _t in "$@"; do
+        case "$_t" in
+          find|gfind|findutils) _p=findutils ;;
+          gawk) _p=gawk ;;
+          jq) _p=jq ;;
+          git) _p=git ;;
+          *) _p="$_t" ;;
+        esac
+        case "$_seen" in *" $_p "*) ;; *) _seen="$_seen$_p "; _pkgs="${_pkgs:+$_pkgs }$_p" ;; esac
+      done
+      case "$_mgr" in
+        apt) printf 'sudo apt install %s' "$_pkgs" ;;
+        dnf) printf 'sudo dnf install %s' "$_pkgs" ;;
+        pacman) printf 'sudo pacman -S %s' "$_pkgs" ;;
+        zypper) printf 'sudo zypper install %s' "$_pkgs" ;;
+        apk) printf 'sudo apk add %s' "$_pkgs" ;;
+        brew) printf 'brew install %s' "$_pkgs" ;;
+        *) printf 'install %s using your system package manager' "$_pkgs" ;;
+      esac ;;
+  esac
+}
+
+# omk_resolve_gawk: sets OMK_GAWK to gawk on PATH or Homebrew fallback.
+omk_resolve_gawk() {
+  if command -v gawk >/dev/null 2>&1; then
+    OMK_GAWK="gawk"
+    return 0
+  fi
+  if _omk_brew_fallback_allowed; then
+    local _pfx
+    while IFS= read -r _pfx; do
+      if [ -x "$_pfx/bin/gawk" ]; then
+        OMK_GAWK="$_pfx/bin/gawk"
+        return 0
+      fi
+    done < <(_omk_brew_prefixes)
+  fi
+  OMK_GAWK=""
+  return 1
+}
+
+# omk_resolve_jq: verifies OMK_JQ (default jq) on PATH or Homebrew fallback.
+omk_resolve_jq() {
+  local _j="${OMK_JQ:-jq}"
+  if command -v "$_j" >/dev/null 2>&1; then
+    OMK_JQ="$_j"
+    return 0
+  fi
+  if [ "$_j" = "jq" ] && _omk_brew_fallback_allowed; then
+    local _pfx
+    while IFS= read -r _pfx; do
+      if [ -x "$_pfx/bin/jq" ]; then
+        OMK_JQ="$_pfx/bin/jq"
+        return 0
+      fi
+    done < <(_omk_brew_prefixes)
+  fi
+  return 1
+}
+
+# _omk_is_gnu_find <bin>: true when <bin> supports GNU -printf.
+_omk_is_gnu_find() {
+  "$1" /dev/null -maxdepth 0 -printf '' >/dev/null 2>&1
+}
+
+# omk_resolve_gnu_find: sets OMK_FIND to a GNU find (supporting -printf).
+# Prefers `find` on PATH, then `gfind` on PATH, then Homebrew findutils on macOS.
+# A `find` on PATH that fails silently (no option/predicate error on stderr) is
+# kept as-is so callers treat runtime find failures as fatal (exit 1).
+omk_resolve_gnu_find() {
+  local _err="" _pfx _cand
+  if command -v find >/dev/null 2>&1; then
+    if _omk_is_gnu_find find; then
+      OMK_FIND="find"
+      return 0
+    fi
+    _err="$(find /dev/null -maxdepth 0 -printf '' 2>&1)"
+    if [ -z "$_err" ]; then
+      OMK_FIND="find"
+      return 0
+    fi
+  fi
+  if command -v gfind >/dev/null 2>&1 && _omk_is_gnu_find gfind; then
+    OMK_FIND="gfind"
+    return 0
+  fi
+  if _omk_brew_fallback_allowed; then
+    while IFS= read -r _pfx; do
+      for _cand in "$_pfx/opt/findutils/libexec/gnubin/find" "$_pfx/bin/gfind"; do
+        if [ -x "$_cand" ] && _omk_is_gnu_find "$_cand"; then
+          OMK_FIND="$_cand"
+          return 0
+        fi
+      done
+    done < <(_omk_brew_prefixes)
+  fi
+  OMK_FIND=""
+  return 1
 }

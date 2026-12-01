@@ -1,0 +1,10 @@
+{
+  "name": "oh-my-knowledge",
+  "version": "0.2.2",
+  "description": "A local, git-versioned knowledge base for Codex: look up, distill, lint and hand off durable knowledge instead of letting it rot between sessions.",
+  "author": { "name": "DaiYunWu" },
+  "homepage": "https://github.com/ijustwanthighergrade/oh-my-codex",
+  "repository": "https://github.com/ijustwanthighergrade/oh-my-codex",
+  "license": "MIT",
+  "keywords": ["knowledge-base", "memory", "wiki", "handoff", "codex"]
+}

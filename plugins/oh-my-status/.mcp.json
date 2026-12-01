@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "oh-my-status": {
+      "command": "node",
+      "args": ["./server/statusline.js"],
+      "cwd": ".",
+      "env_vars": ["CODEX_HOME", "OMX_HOME", "OMX_STATUS_GIT", "OMX_STATUS_CODEX"]
+    }
+  }
+}

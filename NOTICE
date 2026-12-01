@@ -4,7 +4,8 @@ permission notices are reproduced below, as the MIT License requires.
 ------------------------------------------------------------------------------
 oh-my-claude — https://github.com/sw-willie-wu/oh-my-claude
 Used in: plugins/oh-my-knowledge/ (most files), tests/knowledge/,
-         tests/test-helpers.sh
+         tests/test-helpers.sh; the theme colours and layout designs in
+         plugins/oh-my-status/server/themes.js and layouts.js
 ------------------------------------------------------------------------------
 
 MIT License

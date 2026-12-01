@@ -3,6 +3,9 @@ name: distill
 description: Use to distill this session's durable knowledge (decisions and reasons, pitfalls, conventions, root causes) into the knowledge base and to harvest the project's auto memory; handoff runs it at the end. Also for "migrate this project", "attach <p>", "close this project", "make X a global rule". 蒸餾 / 寫進知識庫 / 遷移這個專案 / 接上 <p> / 專案結案 / 改成全域規則.
 ---
 
+<!-- oh-my-codex preamble -->
+> **Codex:** first read [../CODEX-NOTES.md](../CODEX-NOTES.md) once per session (`<scripts>`, bash on Windows, "auto memory", "CLAUDE.md", `commit.sh` exit 5).
+
 # Distill into the knowledge base
 
 `<knowledge_dir>/SCHEMA.md` is the authority for every writing rule. Read it first. `<knowledge_dir>` is the folder in the session-start note ("Knowledge base: …"). Pages via Read/Write/Edit; history only via `commit.sh`. Write new text in the user's language; moved text keeps its language. Harvest details: [reference.md](reference.md); modes: [modes.md](modes.md).
@@ -10,10 +13,10 @@ description: Use to distill this session's durable knowledge (decisions and reas
 ## 0. Current project
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' OMK_AUTO_MEMORY_DIR='<auto-memory dir>' bash "${CLAUDE_PLUGIN_ROOT}/scripts/search.sh" omk-project
+OMK_AUTO_MEMORY_DIR='<auto-memory dir>' bash "<scripts>/search.sh" omk-project
 ```
 
-Exit 2 naming `knowledge_dir` or "knowledge base not found": tell the user to run `/oh-my-knowledge:setup` first and skip the distill.
+Exit 2 naming `knowledge_dir` or "knowledge base not found": tell the user to run `the oh-my-knowledge:setup skill` first and skip the distill.
 
 `<auto-memory dir>` = the auto memory directory stated in this session's system prompt (leave out the `OMK_AUTO_MEMORY_DIR=…` assignment if none is visible). Read `== project: <p>` (migrated: its `MEMORY.md` has exactly one valid marker line `- Knowledge base project: [[k:projects/<p>/index]] (omk-project)`) or `== project: (not migrated)`, and `== auto memory: <dir>`.
 
@@ -48,11 +51,11 @@ Each candidate gets exactly one outcome (step-by-step in reference.md — follow
 - Always-on steps, more outcomes (progress only, redirect stub, `⚠` lines in `MEMORY.md`), which `MEMORY.md` lines to rewrite, marker edge cases, large harvests: reference.md.
 - Copy-and-verify before every outcome that changes an auto-memory file (one call per batch; prints each verified `_retired/harvested/…` path; a file without one → stop, file untouched, report):
   ```bash
-  OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/harvest-copy.sh" '<auto-memory dir>/<file>' …
+  bash "<scripts>/harvest-copy.sh" '<auto-memory dir>/<file>' …
   ```
 - After writing the KB page, before stubbing (mixed: after the auto-memory edit, plus that file; always-on: `--spans-only`); exit 1 or 3 (not success) → reference.md step 3b:
   ```bash
-  bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-move.sh" '<backup path>' '<KB page>' …
+  bash "<scripts>/check-move.sh" '<backup path>' '<KB page>' …
   ```
 - No `MEMORY.md` line → none added.
 
@@ -80,12 +83,12 @@ Append to `log.md` (one entry per action):
 Commit every KB file you wrote, including `_retired/harvested/` copies and `log.md` (auto memory is outside the KB: never pass it). KB-relative paths, exact on-disk case; a move passes the old and the new path:
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/commit.sh" 'distill: <topic>' log.md global/<slug>.md projects/<p>/<slug>.md
+bash "<scripts>/commit.sh" 'distill: <topic>' log.md global/<slug>.md projects/<p>/<slug>.md
 ```
 
 - Message single-quoted, no `'` inside, no AI attribution or session links.
 - exit 0 committed; exit 3 nothing to commit = success (another session committed your change along); exit 4 lock held → report, retry later (inside handoff: report and continue); exit 2 bad path → fix; exit 1 → report stderr.
 
-Lint reminder: count `## [….] distill |` entries in `log.md` after the latest `## [….] lint |` entry. If the count reaches `'${user_config.lint_remind_after_distills}'` (literal placeholder → 10), or the last lint is over a month old, suggest `oh-my-knowledge:lint`.
+Lint reminder: count `## [….] distill |` entries in `log.md` after the latest `## [….] lint |` entry. If the count reaches `LINT_REMIND_AFTER_DISTILLS in knowledge.conf` (literal placeholder → 10), or the last lint is over a month old, suggest `oh-my-knowledge:lint`.
 
 Report: pages written, promotions, harvest counts, questions, the not-migrated hint, the always-on promote hint.

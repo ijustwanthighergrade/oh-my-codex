@@ -21,6 +21,7 @@ export GIT_CONFIG_GLOBAL="$T/gitconfig-empty"; : > "$GIT_CONFIG_GLOBAL"
 export GIT_CONFIG_NOSYSTEM=1
 export OMC_STATE_DIR="$T/state"
 export CLAUDE_CONFIG_DIR="$T/cc"; mkdir -p "$CLAUDE_CONFIG_DIR"
+export OMX_HOME="$CLAUDE_CONFIG_DIR"  # oh-my-codex: project memory under <OMX_HOME>/projects (D-015)
 export OMK_TODAY="2026-10-30"
 JQ="${REAL_JQ:-jq}"
 

@@ -25,7 +25,7 @@ normal=1
 # re-read sentence stay in every case).
 if [ ! -f "$OMK_KNOWLEDGE_DIR/SCHEMA.md" ]; then
   normal=0
-  msg="oh-my-knowledge: knowledge base not set up yet (${kb}) — run /oh-my-knowledge:setup."
+  msg="oh-my-knowledge: knowledge base not set up yet (${kb}) — run the oh-my-knowledge:setup skill."
 fi
 if [ -n "${OMK_CONFIG_ERROR:-}" ]; then
   normal=0
@@ -38,6 +38,8 @@ case "$source_" in
       san="${sid//[^A-Za-z0-9_-]/_}"
       # New window: drop the handoff marker and the now-stale usage reading.
       rm -f "$OMC_STATE_DIR/handoff-$san" "$OMC_STATE_DIR/ctx-$san" 2>/dev/null
+      # oh-my-codex: this run injects everything, so the next prompt must not (D-038).
+      rm -f "$OMC_STATE_DIR/compact-$san" 2>/dev/null
     fi ;;
 esac
 case "$source_" in
@@ -98,6 +100,20 @@ if [ "$normal" = 1 ]; then
       [ -z "$block" ] || msg="$msg"$'\n\n'"$block"
     fi
   fi
+fi
+
+# oh-my-codex: Codex loads no project memory, rules or script paths on its own
+# (lib/codex.sh), so they follow the upstream message under one "[oh-my-codex]"
+# marker; everything before the marker is exactly what upstream prints. The
+# heartbeat tells the statusline and the doctor skill the hooks still run.
+if . "$HOOK_DIR/../scripts/lib/project.sh" 2>/dev/null && . "$HOOK_DIR/../scripts/lib/codex.sh" 2>/dev/null; then
+  omk_heartbeat SessionStart
+  omk_codex_note cx "$sid"
+  if [ "$normal" = 1 ]; then
+    omk_codex_memory cmem "$cwd"; [ -z "$cmem" ] || cx="$cx"$'\n\n'"$cmem"
+    omk_codex_rules crules; [ -z "$crules" ] || cx="$cx"$'\n\n'"$crules"
+  fi
+  msg="$msg"$'\n\n'"[oh-my-codex] $cx"
 fi
 
 "$OMK_JQ" -cn --arg c "$msg" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$c}}' 2>/dev/null

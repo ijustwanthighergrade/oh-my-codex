@@ -3,6 +3,9 @@ name: lookup
 description: Use BEFORE replying about any problem — explaining why something is slow or broken, listing options or recommendations — when an error, failure, slowness, flaky or hanging test, or an environment/tooling/network/CI issue shows up mid-task, or before proposing a workaround or changing a system setting. Searches the knowledge base and this project's auto memory first, even if the answer seems obvious. 查知識庫 / 為什麼慢 / 為什麼壞 / 怎麼了 / 怎麼辦 / 要不要改 / 錯誤 / 改系統設定前.
 ---
 
+<!-- oh-my-codex preamble -->
+> **Codex:** first read [../CODEX-NOTES.md](../CODEX-NOTES.md) once per session (`<scripts>`, bash on Windows, "auto memory", "CLAUDE.md", `commit.sh` exit 5).
+
 # Look it up before answering
 
 The knowledge base (KB) at `<knowledge_dir>` holds tested conclusions; they often beat a fresh guess. `<knowledge_dir>` is the folder named in the session-start note ("Knowledge base: …") and in the first line of the search output. Links: `[[g:slug]]` = `<knowledge_dir>/global/<slug>.md`, `[[k:<relpath>]]` = `<knowledge_dir>/<relpath>.md`.
@@ -22,12 +25,12 @@ Search first, even when you think you know the answer.
 Run from the session's working directory (the project is detected from it):
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' OMK_AUTO_MEMORY_DIR='<auto-memory dir>' bash "${CLAUDE_PLUGIN_ROOT}/scripts/search.sh" <keyword> <keyword> ...
+OMK_AUTO_MEMORY_DIR='<auto-memory dir>' bash "<scripts>/search.sh" <keyword> <keyword> ...
 ```
 
 - `<auto-memory dir>`: the auto memory directory stated in this session's system prompt. If none is visible, leave out the whole `OMK_AUTO_MEMORY_DIR=…` assignment (the script derives it from the working directory).
 - 3–6 keywords: error message fragments, tool names, symptoms, and synonyms in English and in the user's language.
-- Exit 2 naming `knowledge_dir` or "knowledge base not found": tell the user to run `/oh-my-knowledge:setup`, then answer without the KB.
+- Exit 2 naming `knowledge_dir` or "knowledge base not found": tell the user to run `the oh-my-knowledge:setup skill`, then answer without the KB.
 
 Output sections, in order:
 
@@ -72,7 +75,7 @@ Case 2 also appends to `log.md`:
 One commit per write-back, passing only the files you changed (KB-relative paths, exact on-disk case):
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/commit.sh" 'fix: <slug>' global/<slug>.md log.md
+bash "<scripts>/commit.sh" 'fix: <slug>' global/<slug>.md log.md
 ```
 
 - The message is single-quoted: never put a `'` inside it. No AI attribution, no session links.

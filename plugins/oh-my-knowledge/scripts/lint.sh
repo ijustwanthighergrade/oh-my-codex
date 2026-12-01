@@ -30,7 +30,7 @@ case "$CHECKS" in structure|content|all) ;; *) echo "$USAGE" >&2; exit 2 ;; esac
 command -v gawk >/dev/null 2>&1 || { echo "lint.sh: gawk is required but was not found on PATH" >&2; exit 2; }
 command -v "$OMK_JQ" >/dev/null 2>&1 || { echo "lint.sh: jq is required but was not found ($OMK_JQ)" >&2; exit 2; }
 KB="$OMK_KNOWLEDGE_DIR"
-[ -f "$KB/SCHEMA.md" ] || { echo "lint.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run /oh-my-knowledge:setup" >&2; exit 2; }
+[ -f "$KB/SCHEMA.md" ] || { echo "lint.sh: knowledge base not found or not set up (no SCHEMA.md): $KB; run the oh-my-knowledge:setup skill" >&2; exit 2; }
 
 RAW="$(mktemp)" || exit 2
 trap 'rm -f "$RAW"' EXIT

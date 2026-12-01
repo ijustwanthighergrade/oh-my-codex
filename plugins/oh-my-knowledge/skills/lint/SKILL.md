@@ -3,6 +3,9 @@ name: lint
 description: Use to health-check the knowledge base — broken links, duplicate or misnamed pages, oversize pages, stale or long-unverified claims, progress leaks, project markers, unharvested auto memory, contradictions and merge candidates. Run monthly or when distill reminds. 知識庫健檢 / lint / 檢查知識庫 / 矛盾 / 過期 / 斷鏈.
 ---
 
+<!-- oh-my-codex preamble -->
+> **Codex:** first read [../CODEX-NOTES.md](../CODEX-NOTES.md) once per session (`<scripts>`, bash on Windows, "auto memory", "CLAUDE.md", `commit.sh` exit 5).
+
 # Lint the knowledge base
 
 `<knowledge_dir>/SCHEMA.md` is the authority for every writing rule. `<knowledge_dir>` is the folder in the session-start note ("Knowledge base: …"). Two stages: the script screens, you judge only what it flags. Lint never deletes knowledge and never silently rewrites anything that needs judgement.
@@ -12,10 +15,10 @@ description: Use to health-check the knowledge base — broken links, duplicate 
 Save the JSON to a file in your scratch/temp directory:
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' OMK_LINT_STALE_DAYS='${user_config.lint_stale_days}' OMK_LINT_FLAG_DAYS='${user_config.lint_flag_days}' OMK_MAX_FILE_KB='${user_config.max_file_kb}' OMK_MAX_INDEX_LINE_CHARS='${user_config.max_index_line_chars}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/lint.sh" > '<scratch>/lint.json'
+bash "<scripts>/lint.sh" > '<scratch>/lint.json'
 ```
 
-Exit 0 = ok; 1 = a pass failed; 2 = KB not set up, gawk or jq missing (report and stop; a message naming `knowledge_dir` or "knowledge base not found" → tell the user to run `/oh-my-knowledge:setup`). The JSON has `findings` (`{check, severity, file, line, detail}`, `file` KB-relative for KB pages but an absolute native path for auto-memory and CLAUDE.md findings (`unharvested_auto_memory`, `ext_link_missing`, `auto_memory_link_broken`, the `project_marker_*` checks), `line` 0 = whole file; severity red/yellow/blue), `groups` (`{name, pages}`, name `index:<slug>`, `project:<p>` or `family:<prefix>`) and `batches` (`{groups, pages}`, at most 25 pages each). Read it with `jq`.
+Exit 0 = ok; 1 = a pass failed; 2 = KB not set up, gawk or jq missing (report and stop; a message naming `knowledge_dir` or "knowledge base not found" → tell the user to run `the oh-my-knowledge:setup skill`). The JSON has `findings` (`{check, severity, file, line, detail}`, `file` KB-relative for KB pages but an absolute native path for auto-memory and CLAUDE.md findings (`unharvested_auto_memory`, `ext_link_missing`, `auto_memory_link_broken`, the `project_marker_*` checks), `line` 0 = whole file; severity red/yellow/blue), `groups` (`{name, pages}`, name `index:<slug>`, `project:<p>` or `family:<prefix>`) and `batches` (`{groups, pages}`, at most 25 pages each). Read it with `jq`.
 
 Checks and who handles them (F = fix directly, P = propose a diff, A = ask the user):
 
@@ -69,7 +72,7 @@ Then update `## Maintenance status` in `index.md` (last lint date, open findings
 and commit the report, the fixed pages, `index.md` and `log.md`:
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/commit.sh" 'lint: YYYY-MM-DD' lint/lint-YYYY-MM-DD.md index.md log.md global/<slug>.md
+bash "<scripts>/commit.sh" 'lint: YYYY-MM-DD' lint/lint-YYYY-MM-DD.md index.md log.md global/<slug>.md
 ```
 
 Exit 0 committed; 3 nothing to commit = success; 4 lock held → report, retry later; 2 bad path; 1 report stderr. Message without `'` inside, no AI attribution, no session links.
@@ -83,7 +86,7 @@ Show each proposal as a diff; apply only after the user agrees (description out 
 Never retire `projects/*/always-on.md`. Steps (move to `_retired/YYYY-MM-DD/`, `REPORT.md`, stub rule, log): [reference.md](reference.md). Then commit both the old and the new path:
 
 ```bash
-OMK_KNOWLEDGE_DIR='${user_config.knowledge_dir}' bash "${CLAUDE_PLUGIN_ROOT}/scripts/commit.sh" 'retire: <slug>' global/<slug>.md _retired/YYYY-MM-DD/global/<slug>.md _retired/YYYY-MM-DD/REPORT.md log.md
+bash "<scripts>/commit.sh" 'retire: <slug>' global/<slug>.md _retired/YYYY-MM-DD/global/<slug>.md _retired/YYYY-MM-DD/REPORT.md log.md
 ```
 
-Frequency: monthly, or when distill reports `'${user_config.lint_remind_after_distills}'` distills since the last lint (default 10).
+Frequency: monthly, or when distill reports `LINT_REMIND_AFTER_DISTILLS in knowledge.conf` distills since the last lint (default 10).
