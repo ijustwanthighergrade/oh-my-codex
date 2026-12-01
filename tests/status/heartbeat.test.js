@@ -80,7 +80,9 @@ test('H2 warning badge appears in the server output', () => {
   const s = createServer({ git: { get: () => null }, heartbeat: hb.createHeartbeatCheck({ ttlMs: 0 }) });
   const tree = JSON.parse(s.handle(readRequest(1, REAL_SNAPSHOT)).result.contents[0].text);
   assert.deepStrictEqual(tree.children[0].props, { color: 'yellow', weight: 'bold' }, 'bold yellow warning first');
-  assert.match(treeText(tree), /^⚠ trust hooks: \/hooks \| GPT-6\.2-Sol/, 'set off from the model name');
+  assert.match(treeText(tree), /^⚠ {2}trust hooks: \/hooks \| GPT-6\.2-Sol/, 'set off from the model name');
+  // Codex collapses plain spaces, and the sign can cover one cell: one must be a no-break space.
+  assert.ok(JSON.stringify(tree).includes('⚠ \u00a0trust'), 'a gap that survives Codex');
   beat('0.2.0');
   const tree2 = JSON.parse(s.handle(readRequest(2, REAL_SNAPSHOT)).result.contents[0].text);
   assert.ok(!treeText(tree2).includes('/hooks'), 'no badge once the heartbeat is current');

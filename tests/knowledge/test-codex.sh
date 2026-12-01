@@ -376,4 +376,74 @@ case "${OSTYPE:-}" in
 esac
 end_test
 
+# GOAL: every command in the skills, written for PowerShell the way the session note
+# says, hands the scripts the same arguments and settings as bash does, also when a
+# folder name has a space (Windows account "John Doe"). Windows PowerShell 5.1 drops
+# double quotes inside an argument, which broke handoff step 4 in a real session
+# (D-041). Each line of a skill's bash block must therefore work by itself.
+# NEGATIVE CONTROL: put step 4 back inline -> its lines are no plain commands; say
+# "write each ' as ''" again in the note -> the double quotes stay in and get lost.
+start_test "every skill command survives PowerShell, with spaces and Chinese in the paths"
+reset_conf; make_kb
+c="$(ctx_of "$(session_start)")"
+case "${OSTYPE:-}" in
+  msys*|cygwin*)
+    direct="$(printf '%s' "$c" | grep -oE "& '[^']+' '<scripts>/X\.sh' <arguments>" | head -1)"
+    other="$(printf '%s' "$c" | grep -oE "& '[^']+' -c '<command>'" | head -1)"
+    [ -n "$direct" ] && [ -n "$other" ] || fail "the note lacks a command form: $c"
+    # What the note tells the agent to do with quotes decides how this test writes -c.
+    case "$c" in *"write every quote as a single quote, then double each one"*) dq="'" ;; *) dq='"' ;; esac
+    case "$c" in *"Get-Content -Encoding UTF8"*) ;; *) fail "the note does not say to read files as UTF-8" ;; esac
+    if [ -n "$direct" ] && [ -n "$other" ] && command -v powershell.exe >/dev/null 2>&1; then
+      sp="$T/John Doe"; rm -rf "$sp"; mkdir -p "$sp/scripts" "$sp/資料"
+      spw="$(cygpath -m "$sp")"
+      for s in "$SCRIPTS"/*.sh; do
+        # a stand-in that records what it was given
+        printf '%s\n' '#!/bin/bash' '{ printf "%s " "$OMK_T_N" "${0##*/}"; printf "[%s]" "${OMK_AUTO_MEMORY_DIR:-}" "${OMK_KNOWLEDGE_DIR:-}" "$@"; echo; } >> "${0%/*}/../log"' > "$sp/scripts/${s##*/}"
+      done
+      awk 'FNR==1{p=0} /^[[:space:]]*```bash/{p=1; next} /^[[:space:]]*```/{p=0} p{sub(/^[[:space:]]+/, ""); print}' \
+        "$PLUG"/skills/*/*.md > "$T/cmds"
+      n=0; : > "$sp/want.sh"; printf '\357\273\277' > "$sp/got.ps1"
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        n=$((n + 1))
+        line="${line//<scripts>/$spw/scripts}"
+        line="$(printf '%s\n' "$line" | sed -E "s#<(auto-memory dir|new dir|new knowledge_dir|same value as step 4|state dir|scratch|backup path|KB page|this session's working directory)>#$spw/資料#g; s#<[^<>]*>#值x#g")"
+        printf 'export OMK_T_N=%s\n%s\n' "$n" "$line" >> "$sp/want.sh"
+        sq="'"
+        if [[ "$line" =~ ^bash\ \"([^\"]+)\"(.*)$ ]] && [[ "${BASH_REMATCH[2]}" != *[\|\>\;\&]* ]]; then
+          ps_line="${direct/<scripts>\/X.sh/${BASH_REMATCH[1]}}"; args="${BASH_REMATCH[2]//\"/$sq}"
+          ps_line="${ps_line/ <arguments>/$args}"
+        else
+          cmd="${line//\"/$dq}"; cmd="${cmd//$sq/$sq$sq}"
+          ps_line="${other/<command>/$cmd}"
+        fi
+        printf '$env:OMK_T_N=%s%s%s\r\n%s\r\n' "$sq" "$n" "$sq" "$ps_line" >> "$sp/got.ps1"
+      done < "$T/cmds"
+      [ "$n" -ge 15 ] || fail "only $n commands found in the skills"
+      rm -f "$sp/log"; bash "$sp/want.sh" >/dev/null 2>"$T/err"; mv "$sp/log" "$sp/log.want"
+      [ "$(wc -l < "$sp/log.want" | tr -d ' ')" = "$n" ] || fail "in bash, $n commands made $(wc -l < "$sp/log.want") script calls: $(head -3 "$T/err")"
+      ps="$(command -v powershell.exe)"
+      winpath="$("$ps" -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')" | tr -d '\r')"
+      upath="$(cygpath -p -u "$winpath" 2>/dev/null)"; [ -n "$upath" ] || fail "could not read the Windows PATH"
+      PATH="$upath" "$ps" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$sp/got.ps1")" >"$T/psout" 2>&1
+      diff "$sp/log.want" "$sp/log" > "$T/d" 2>&1 || fail "PowerShell differs from bash (< bash, > PowerShell): $(head -8 "$T/d"); $(head -3 "$T/psout")"
+    else
+      skipped 'powershell.exe not found: running the commands'
+    fi ;;
+  *) skipped 'not Windows: the PowerShell forms' ;;
+esac
+end_test
+
+# GOAL: the scripts that replaced inline skill lines refuse bad input instead of
+# writing a marker in the wrong place (D-041).
+# NEGATIVE CONTROL: drop the folder check -> a marker lands in a folder named "<state dir>".
+start_test "mark-handoff and check-moved refuse missing or unfilled arguments"
+(cd "$T" && bash "$SCRIPTS/mark-handoff.sh" '<state dir>' s1 >/dev/null 2>&1); assert_eq 2 "$?" "unfilled state folder"
+[ ! -e "$T/<state dir>" ] || fail "marker written to a folder named <state dir>"
+bash "$SCRIPTS/mark-handoff.sh" "$T/state" >/dev/null 2>&1; assert_eq 2 "$?" "session id missing"
+: > "$T/plainfile"; bash "$SCRIPTS/mark-handoff.sh" "$T/plainfile" s1 >/dev/null 2>&1; assert_eq 1 "$?" "state folder cannot be created"
+bash "$SCRIPTS/check-moved.sh" >/dev/null 2>&1; assert_eq 2 "$?" "check-moved without a folder"
+end_test
+
 print_summary

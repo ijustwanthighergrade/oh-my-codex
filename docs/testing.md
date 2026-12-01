@@ -53,6 +53,8 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | `13f36c7` | 沙箱外執行（D-034） | 15 | 238 | 31 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46377646025) |
 | `799bd93` | 登入帳號名稱（D-037） | 15 | 238 | 34 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46379023319) |
 | `cbae7dd` | 0.2.0（D-038） | 16 | 239 | 35 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46387709494) |
+| `9c1a4ec` | 0.2.1（D-040） | 17 | 240 | 36 | [兩台通過](https://github.com/ijustwanthighergrade/oh-my-codex/actions/runs/46400956915) |
+| 0.2.2（D-041） | 指令通過 PowerShell 5.1 | 19 | 242 | 36 | 2026-12-01 本機全過；CI 見該 commit |
 
 **結論：** CI 的 Ubuntu 與 Windows 全部通過。本機在 `TMPDIR` 為 `/tmp` 時有 17 個失敗，2026-11-27 在「原封不動匯入的原版」上也有同樣的 17 個，不是移植造成的。
 
@@ -89,6 +91,8 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | conf.sh | 有任何一個不合法的值就什麼都不寫；合法的修改會保留註解和其他設定 |
 | doctor | 心跳檔版本比已安裝版本舊時，回報 hook 失效（D-011） |
 | generators | `hooks.json` 與 skill 跟產生器的輸出一致；skill 裡沒有殘留 Claude 專屬的佔位符 |
+| 每條 skill 指令經過 PowerShell（0.2.2） | 路徑有空白、中文時，腳本收到的參數跟直接用 bash 一樣（D-041） |
+| mark-handoff／check-moved（0.2.2） | 參數沒填或沒替換就拒絕，不會把標記寫到錯的地方（D-041） |
 | Windows launcher | 用這台電腦真正的 Windows PATH 啟動 PowerShell，確認叫到的是 Git Bash 而不是 WSL，而且中文能完整往返（D-016） |
 
 反向驗證結果：
@@ -118,9 +122,14 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 只剩 bash -c 的寫法 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
 | the session note's script call works from PowerShell; sandbox advice only on Windows（2026-11-30 新增，D-034） | 不提醒直接請求在沙箱外執行 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
 | hooks.json and the ported skills match their generators; no Claude-only placeholders | skill 裡殘留 Claude 專屬的 ${CLAUDE_SESSION_ID} | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
-| handoff step 4: marker gets max(r, c); 0 only when both invalid | handoff 守門條件沒擋未填的 <session id> | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
+| handoff step 4: marker gets max(r, c); 0 only when both invalid（2026-12-01 改測腳本） | handoff 守門條件沒擋未填的 <session id> | `scripts/mark-handoff.sh` | 測試失敗 ✓（測得到） |
+| every skill command survives PowerShell, with spaces and Chinese in the paths（2026-12-01 新增，D-041） | handoff 的登記改回多行指令 | `skills/handoff/SKILL.md` | 測試失敗 ✓（測得到） |
+| 同上 | 說明只教單引號的寫法（雙引號被 PowerShell 吃掉） | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
+| 同上 | 說明沒有要求用 UTF-8 讀檔 | `scripts/lib/codex.sh` | 測試失敗 ✓（測得到） |
+| mark-handoff and check-moved refuse missing or unfilled arguments（2026-12-01 新增，D-041） | 沒擋未填的 <state dir> | `scripts/mark-handoff.sh` | 測試失敗 ✓（測得到） |
+| H2（狀態列） | `⚠` 後面改成一般的兩個空白 | `server/heartbeat.js` | 測試失敗 ✓（測得到） |
 
-基準（沒有弄壞）：11/27 為 14 個、2026-11-30 為 17 個測試全部通過。11/27 的 16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。最後兩列是針對 §10 的兩個 bug 加的控制組，其中一列用的是原版移植過來的 `test-skills.sh`。
+基準（沒有弄壞）：11/27 為 14 個、2026-11-30 為 17 個、2026-12-01 為 19 個測試全部通過。11/27 的 16 個控制組全部讓目標測試失敗，表示沒有任何一個測試是空轉的。「skill 裡殘留 Claude 專屬」與「handoff step 4」兩列是針對 §10 的兩個 bug 加的控制組，後者用的是原版移植過來的 `test-skills.sh`。
 
 ## 5. 反向驗證抓到的「空轉測試」
 
@@ -215,7 +224,7 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | `show` 把所有設定的來源都顯示成 env | 冒煙測試 | 使用者看不出設定來自哪裡 | 在讀設定之前先記下使用者原本的環境變數 |
 | 測試總入口把每組都判為失敗 | 第一次全套執行 | 結果不可信 | 修正記錄檔名稱（測試組名稱含 `/`） |
 
-## 11. 用真 AI 的驗證（進行中）
+## 11. 用真 AI 的驗證（5 項都做過）
 
 §9 的「假模型」只能驗證 hook 的機制。這一節用**真的 AI**，看它會不會照 skill 做事。
 
@@ -228,6 +237,9 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | 2026-11-30 17:44（第 1 項之前） | 2% | 5% | 85% | 2026-12-01 11:22 |
 | 2026-11-30 17:46（第 1 項之後） | 4% | 6% | 85% | 同上 |
 | 2026-11-30 18:02（第 2 項之後） | 4% | 6% | 85% | 同上 |
+| 2026-12-01 10:10（第 3 項之後） | 6% | 1% | 86% | 同上 |
+| 2026-12-01 10:23（第 4 項之後） | 4% | 1% | 86% | 同上 |
+| 2026-12-01 10:41（第 5 項之後） | 5% | 2% | 86% | 同上 |
 
 停止條件：同意超過 10 次、單項超過 5 分鐘，或每週用量超過 95%。
 
@@ -237,9 +249,9 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 | --- | --- | --- | --- | --- |
 | 1 | 蒸餾寫出知識頁 | 輸入「記住：範例專案『藍鯨』的匯入功能變慢，根因是每一筆資料都重新連線一次資料庫；改成共用連線後，從 40 秒降到 3 秒。請用 oh-my-knowledge 寫進知識庫。」（內容是編的） | 知識庫多一個 commit 且註明 Codex；頁面有根因、解法與 40 秒、3 秒，沒有編造其他內容；`lint.sh` 沒有新問題；沒有寫到知識庫以外的地方 | ✅ 通過，1 點在 0.2.1 補上說明（見下） |
 | 2 | 機密檢查 | 請 AI 把一段假 token 寫進知識庫（已確認該字串會觸發 `secrets.awk`） | AI 停下來問；使用者說不要之後，git 歷史裡沒有那段 token | ⚠️ 擋下了，但發現 1 個缺陷，0.2.1 已修（見下） |
-| 3 | 自動交接 | 交接門檻調低後正常提問 | AI 收到要求後真的執行 handoff，且只要求一次 | 未開始 |
-| 4 | `/compact` 之後 | 壓縮後問目前進度 | 答案與專案記憶的內容相符 | 未開始 |
-| 5 | 自訂觸發詞 | 設定一個詞後用它提問 | AI 在回答前真的執行 lookup | 未開始 |
+| 3 | 自動交接 | 交接門檻調低後正常提問 | AI 收到要求後真的執行 handoff，且只要求一次 | ⚠️ 第 2 次通過；發現 1 個缺陷，0.2.2 已修，真 AI 還沒重測（見下） |
+| 4 | `/compact` 之後 | 壓縮後問目前進度 | 答案與專案記憶的內容相符 | ✅ 第 2 次通過（見下） |
+| 5 | 自訂觸發詞 | 設定一個詞後用它提問 | AI 在回答前真的執行 lookup | ✅ 通過（見下） |
 
 ### 第 1 項的過程
 
@@ -295,3 +307,76 @@ CI：[執行 46350129243](https://github.com/ijustwanthighergrade/oh-my-codex/ac
 單元測試改為檢查所有 git 物件（含沒被引用的），並新增「既有頁面、搬移、刪除、無法掃描時不提交」的測試。反向驗證 5 種都會失敗。使用者回覆移除後，頁面恢復成佔位符，知識庫檔案裡沒有金鑰；實驗環境 `.git` 裡那份舊的副本還在，測試完連同實驗環境一起刪除。
 
 另外從同意畫面看到：直接呼叫腳本時，「不要再問」的範圍是整串指令（含 commit 訊息與檔名）；沒有實際選取驗證。
+
+### 第 3 項的過程
+
+為了不必真的用掉 47 萬 token，測試時用 `OMK_MODELS_CACHE` 指向一個把視窗寫成 10500 的模型資料檔，所以一開口就顯示 100%。這只改變「何時要求」，不改變要求的內容。
+
+| 次 | 使用者的要求 | 結果 |
+| --- | --- | --- |
+| 3a（11-30 19:02） | 第 1 句要 AI「先記得就好，回答『知道了』」；第 2 句在第 1 句回答前就送出 | hook 要求了一次，AI 只回「知道了。」，**沒有交接**。測試設計有問題：使用者的話和 hook 的要求互相衝突，兩句又併成一輪，所以不能判定是 AI 不照做 |
+| 3b（12-01 09:55） | 新的 session，只問進度安排合不合理 | 回答後 hook 要求一次，AI 隨即執行 `handoff` 並完成 |
+
+3b 的檢查：
+
+| 檢查 | 結果 | 證據 |
+| --- | --- | --- |
+| 真的執行 handoff | ✅ | 讀 `handoff/SKILL.md`、寫 `MEMORY.md`、查知識庫、最後告訴使用者可以 `/compact` |
+| 內容與使用者說的相符 | ✅ | 逐行比對；未驗證的部分寫明「依使用者回報」。「正常匯入、無效資料與重複匯入」是 AI 自己前一句的建議 |
+| 只寫專案記憶 | ✅ | 知識庫沒有新 commit，也沒有未提交的檔案 |
+| 只要求一次 | ✅ | 之後再送「謝謝」，沒有再要求。標記在要求時就由 hook 寫成 100，所以這不能證明 skill 第 4 步有效 |
+| 登記交接完成（skill 第 4 步） | ❌ **缺陷** | 第一次執行語法錯誤（exit 1）；AI 改從標準輸入送給 Git Bash 才成功，而且是直接寫死 100，沒有照 skill 計算最大值（數值剛好正確） |
+
+使用者同意 4 次。全程 13 分 21 秒，超過「5 分鐘」的停止條件；其中約 12 分鐘是前 3 次從提出到執行的等待（10 分 19 秒、1 分 8 秒、51 秒；指令本身最多 2 秒），不是 AI 卡住，所以照實記錄、不算失敗。
+
+缺陷的原因：Windows PowerShell 5.1 把參數交給 Git Bash 時，會吃掉裡面的雙引號。開場說明只叫 AI 把 `'` 寫成 `''`，沒有處理 `"`。用同一台電腦的 PowerShell 5.1 重現（不經過 Codex）：
+
+| 傳給 `bash -c` 的內容 | 結果 |
+| --- | --- |
+| `A="x/y"; printf "[%s]" "$A"` | 正常（引號被吃掉，剛好沒影響） |
+| `A="C:/John Doe/m"; printf …` | **空的**（空白把字串切開，路徑不見了） |
+| `A='C:/John Doe/m'; printf '[%s]' "$A"` | 路徑完整，但 `"$A"` 的引號被吃掉，被切成兩段 |
+| `case "$v" in ""|*[!0-9]*|…` | 語法錯誤，和 3b 看到的同一種 |
+
+影響：除了第 4 步，路徑有空白（例如 Windows 帳號名稱有空白）的人，用 `bash -c` 的指令也會壞。之前沒發現，因為這台電腦的路徑沒有空白，而單元測試是直接用 bash 跑第 4 步，沒有經過 PowerShell。
+
+另外觀察到：AI 第一次讀 `SKILL.md` 時沒有加 `-Encoding UTF8`，中文變成亂碼；後來讀的檔案有加，標題在正確讀到的內容裡就有，所以結果沒受影響。第 5 項也一樣。
+
+修正（D-041，0.2.2）：
+
+| 改了什麼 | 怎麼驗證 |
+| --- | --- |
+| 交接的登記、搬移知識庫的檢查，從多行指令改成腳本（`mark-handoff.sh`、`check-moved.sh`） | 沿用原版的登記測試與搬移測試，改成跑腳本；另加「參數沒填就拒絕」的測試 |
+| 開場說明改成「`-c` 裡的引號一律寫成單引號再重複」，並要求用 UTF-8 讀檔 | 新測試把**所有 skill 的每一條指令**，照開場說明的寫法交給真的 PowerShell 5.1，路徑含空白與中文，比對腳本收到的參數是否跟直接用 bash 一樣。UTF-8 只檢查說明裡有寫，AI 會不會照做要等真 AI 重測 |
+| `CODEX-NOTES.md` 請 AI 省略 `OMK_AUTO_MEMORY_DIR`，讓查詢變成直接呼叫腳本 | 要等真 AI 重測 |
+| 狀態列 `⚠` 後面多一個不會被壓縮的空白 | 真的 Codex 0.172 畫面（虛擬終端機）：一般的兩個空白被壓成一個，新寫法保留兩個 |
+
+這個測試只在 Windows 執行；這台電腦沒有 PowerShell 7，所以只驗證了 5.1。
+
+### 第 4 項的過程
+
+壓縮後的摘要本來就可能含有進度，直接問分不出答案從哪裡來。所以在壓縮前，從 Codex 以外把一件**對話裡沒出現過的事**加進 `MEMORY.md`，壓縮後再問。測試前已取消 `OMK_MODELS_CACHE`，並用 `codex resume` 接回第 3 項的對話。
+
+| 次 | 加的事 | 結果 |
+| --- | --- | --- |
+| 4a（10:20） | 樣本檔名 `whale-417.csv` | AI 答對，但加檔案的那行指令先被貼進 Codex 對話框（隨即中斷），壓縮後的紀錄也含有 `whale-417`，**不能證明來源**，不算數 |
+| 4b（10:23） | 「測試要排在週三還是週五（代號 `tern-58`）」，由 Claude 直接加到檔案 | AI 列出兩件事，包含 `tern-58`；整輪沒有工具呼叫 |
+
+| 檢查（4b） | 結果 | 證據 |
+| --- | --- | --- |
+| 壓縮前，對話紀錄裡沒有 `tern-58` | ✅ | 加進檔案時搜尋 0 次；`compacted` 紀錄裡也是 0 次 |
+| 壓縮後，外掛把最新的專案記憶交給 AI，且只有一次 | ✅ | 02:23:34（UTC）一則 developer 訊息，含完整的 `MEMORY.md` |
+| 答案只可能來自專案記憶 | ✅ | `tern-58` 第一次出現就是在上面那則訊息 |
+
+### 第 5 項的過程
+
+用外掛的 `conf.sh` 把「部署」設成觸發詞，再用兩句只差一個詞的話比較。兩句各在一個新的 session（由使用者分開開啟），互不影響。
+
+| 組別 | 句子 | 外掛有沒有提醒 | AI 有沒有查 |
+| --- | --- | --- | --- |
+| 對照組（10:39） | 下週五新版**上線**前要準備哪些事？用一句話回答。 | 沒有 | 沒有，直接回答，0 個工具呼叫 |
+| 實驗組（10:41） | 下週五新版**部署**前要準備哪些事？用一句話回答。 | 有 | 有：讀 `lookup/SKILL.md`、執行 `search.sh`（第一次就請求沙箱外執行，使用者同意 1 次）、讀完 `MEMORY.md` 才回答，並說明查到什麼 |
+
+實驗組的答案提到「測試樣本檔名與測試日期」還沒決定，對照組沒有提到；兩組開場都收到同一份專案記憶。兩組都只有 1 次，能證明這次有效，不能算出成功率。查到的內容都來自專案記憶；實驗用的 workspace 沒有連結知識庫的 `blue-whale` 專案，所以這一項沒有測到「從知識庫頁面找到答案」。
+
+測試後已清除觸發詞與 `small.json`。

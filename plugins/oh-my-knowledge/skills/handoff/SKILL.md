@@ -55,17 +55,7 @@ Run `oh-my-knowledge:distill` (Skill tool) for this session's knowledge and the 
 So the automatic handoff does not ask again until usage grows by `auto_handoff_repeat` points, write the highest usage seen (marker `handoff-<sid>` or usage `ctx-<sid>`; valid = 1–3 digits, at most 100; `0` if neither) into `handoff-<sid>` (skipped without a session id):
 
 ```bash
-d='<state dir>'; sid='<session id>'
-case "$sid" in ''|*'{'*|*'<'*) echo "no session id; marker skipped" ;; *)
-  s="${sid//[^A-Za-z0-9_-]/_}"; best=0
-  for f in "handoff-$s" "ctx-$s"; do
-    v=""; IFS= read -r v 2>/dev/null < "$d/$f"; v="${v%$'\r'}"
-    case "$f" in ctx-*) v="${v%% *}" ;; esac
-    case "$v" in ''|*[!0-9]*|????*) continue ;; esac
-    v=$((10#$v)); if [ "$v" -le 100 ] && [ "$v" -gt "$best" ]; then best=$v; fi
-  done
-  mkdir -p "$d" && printf '%s\n' "$best" > "$d/handoff-$s" && echo "marker written: $best" ;;
-esac
+bash "<scripts>/mark-handoff.sh" '<state dir>' '<session id>'
 ```
 
 ## 5. Report

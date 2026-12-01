@@ -104,8 +104,7 @@ The user moves the whole folder (including its hidden version-history folder) th
 1. Check the new place (a leading `~/` or `~\` is expanded like init.sh does):
 
 ```bash
-d='<new knowledge_dir>'; case "$d" in '~/'*|'~\'*) d="$HOME/${d#??}" ;; esac
-if [ -f "$d/SCHEMA.md" ] && [ -e "$d/.git" ]; then echo ok; elif [ -f "$d/SCHEMA.md" ]; then echo no-history; else echo missing; fi
+bash "<scripts>/check-moved.sh" '<new knowledge_dir>'
 ```
 
    - `ok` → continue; init.sh must print `already initialized`.

@@ -10,7 +10,9 @@ const path = require('path');
 const paths = require('./paths');
 
 const PLUGIN = 'oh-my-knowledge';
-const WARNING = '⚠ trust hooks: /hooks';
+// The sign is drawn two cells wide in some terminals and covers the next cell; Codex
+// collapses runs of plain spaces, so the second one is a no-break space.
+const WARNING = '⚠ \u00a0trust hooks: /hooks';
 const CACHE_MS = 5000;
 
 // "1.2.3" or "1.2.3-rc.1" -> comparable parts, else null.

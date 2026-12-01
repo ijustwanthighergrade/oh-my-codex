@@ -30,8 +30,12 @@ const RULES = [
   // both are named in the session-start note.
   [/"\$\{OMC_STATE_DIR:-\$HOME\/\.claude\/oh-my-claude\/state\}"/g, "'<state dir>'"],
   [/\$\{CLAUDE_SESSION_ID\}/g, '<session id>'],
-  // The handoff guard against an unsubstituted id must also catch "<session id>".
-  [/case "\$sid" in ''\|\*'\{'\*\)/g, `case "$sid" in ''|*'{'*|*'<'*)`],
+  // Multi-line snippets become scripts: Windows PowerShell 5.1 drops the double
+  // quotes inside an argument of bash -c (decision D-041).
+  [/d='<state dir>'; sid='<session id>'\n[\s\S]*?\nesac\n/g,
+    `bash "<scripts>/mark-handoff.sh" '<state dir>' '<session id>'\n`],
+  [/d='<new knowledge_dir>'; case [^\n]*\nif \[ -f [^\n]*\n/g,
+    `bash "<scripts>/check-moved.sh" '<new knowledge_dir>'\n`],
   // Slash-command spelling of skills.
   [/\/oh-my-knowledge:([a-z]+)/g, 'the oh-my-knowledge:$1 skill'],
 ];

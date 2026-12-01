@@ -115,7 +115,7 @@ start_test "setup (Codex): check-deps, conf.sh show/set, explicit new knowledge_
 f="$SKILLS/setup/SKILL.md"
 for p in '<scripts>/check-deps.sh' '<scripts>/conf.sh" show' '<scripts>/conf.sh" set' '<scripts>/init.sh' '<scripts>/commit.sh' \
   '/hooks' 'rules/INDEX.md' 'already initialized' \
-  'case "$d" in '"'~/'" '"$d/SCHEMA.md"' '"$d/.git"' 'no-history' 'rules global projects index.md _retired lint'; do
+  '<scripts>/check-moved.sh' 'no-history' 'rules global projects index.md _retired lint'; do
   need "$f" "$p" setup
 done
 for p in 'claude plugin' '--values-stdin' 'CLAUDE_CONFIG_DIR' '${user_config.'; do
@@ -125,7 +125,7 @@ grep -qE "OMK_KNOWLEDGE_DIR='[^\$'][^']*'.*scripts>?/init\.sh" "$f" 2>/dev/null 
   || fail "setup has no init.sh call with an explicit new OMK_KNOWLEDGE_DIR"
 grep -qxF 'bash "<scripts>/init.sh"' "$f" || fail "setup has no init.sh call for the unchanged knowledge_dir"
 # run setup's relocation check with ~/ paths: ok / no-history / missing
-snip="$(awk '/^d=.<new knowledge_dir>.; case/{p=1} p{print} p && /^if \[/{exit}' "$f")"
+snip="$(grep -F 'check-moved.sh' "$f" | head -1)"; snip="${snip//<scripts>/$PLUGIN/scripts}" # oh-my-codex: a script (D-041)
 if [ -z "$snip" ]; then fail "setup relocation check snippet not found"; else
   H="$T/home"; mkdir -p "$H/kb1/.git" "$H/kb2"; : > "$H/kb1/SCHEMA.md"; : > "$H/kb2/SCHEMA.md"
   for c in 'kb1 ok' 'kb2 no-history' 'kb3 missing'; do
@@ -146,7 +146,7 @@ s3="$(awk '/^## 3\./{p=1; next} /^## 4\./{exit} p' "$f")"
 case "$s2" in *'`~/`'*'go straight to step 3'*) ;; *) fail "setup step 2: stored value validation / go to step 3 missing" ;; esac
 case "$s2" in *'`\` into `/`'*) ;; *) fail "setup step 2: backslash normalisation missing" ;; esac
 case "$s3" in *'conf.sh'*'writes nothing if any value is invalid'*) ;; *) fail "setup step 3: conf.sh validation contract missing" ;; esac
-need "$f" "'~/'*|'~\\'*" setup
+# oh-my-codex: the ~/ expansion is run in the relocation check above (check-moved.sh).
 # Upstream only checked the instructions; here the validator itself is run.
 CH="$T/codexhome"
 cs() { CODEX_HOME="$CH" bash "$PLUGIN/scripts/conf.sh" "$@" 2>/dev/null; }
@@ -330,6 +330,7 @@ start_test "handoff step 4: marker gets max(r, c); 0 only when both invalid"
 f="$SKILLS/handoff/SKILL.md"
 snip="$(awk '/^## 4\./{s=1; next} s && /^```bash/{p=1; next} p && /^```/{exit} p{print}' "$f")"
 if [ -z "$snip" ]; then fail "handoff step 4 snippet not found"; else
+  snip="${snip//<scripts>/$PLUGIN/scripts}" # oh-my-codex: a script (D-041)
   pat='<session id>' # oh-my-codex: Codex placeholders, filled from the session-start note
   # run_h <marker|-> <ctx|-> -> prints stdout line, then the marker file content
   run_h() {

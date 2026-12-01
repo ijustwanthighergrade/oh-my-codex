@@ -1,6 +1,6 @@
 {
   "name": "oh-my-status",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Themeable Codex statusline: 9 colour themes, 6 layouts, git branch and counts, context and quota meters with reset countdown. Ported from oh-my-claude.",
   "author": {
     "name": "DaiYunWu"

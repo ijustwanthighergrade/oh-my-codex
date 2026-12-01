@@ -258,6 +258,7 @@ flowchart TD
 | 對話開頭告訴 AI 什麼 | `scripts/lib/codex.sh`、`hooks/session-start.sh` | 標記 `[oh-my-codex]` 之前的內容要跟原版一樣 |
 | 什麼時候提醒查知識庫 | `hooks/lookup-reminder.sh` | |
 | 自動交接的條件 | `hooks/usage.sh`、`hooks/auto-handoff.sh` | |
+| skill 裡的指令 | `tools/port-skills.js`、`scripts/` | 每一行要能單獨執行，並通過 PowerShell（D-041） |
 | 什麼算機密 | `scripts/lib/secrets.awk` | 測試要檢查所有 git 物件（D-040） |
 | 新增 hook | `tools/gen-hooks.js`，再重新產生 `hooks.json` | 不要手改 `hooks.json` |
 | 狀態列長相 | `server/layouts.js` | 最多 3 行；要在真 Codex 看過 |
