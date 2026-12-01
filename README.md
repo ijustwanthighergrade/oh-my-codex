@@ -7,7 +7,7 @@
 
 <p align="center">English | <a href="README.zh-TW.md">繁體中文</a></p>
 
-<p align="center">Version <strong>0.2.2</strong> (not released yet) · verified with Codex CLI 0.172.0</p>
+<p align="center">Version <strong>0.2.2</strong> (<a href="https://github.com/ijustwanthighergrade/oh-my-codex/releases/tag/v0.2.2">release notes</a>) · verified with Codex CLI 0.172.0</p>
 
 ---
 

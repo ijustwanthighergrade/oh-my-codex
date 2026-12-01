@@ -7,7 +7,7 @@
 
 <p align="center"><a href="README.md">English</a> | 繁體中文</p>
 
-<p align="center">版本 <strong>0.2.2</strong>（尚未正式發佈）・在 Codex CLI 0.172.0 驗證</p>
+<p align="center">版本 <strong>0.2.2</strong>（<a href="https://github.com/ijustwanthighergrade/oh-my-codex/releases/tag/v0.2.2">發佈說明</a>）・在 Codex CLI 0.172.0 驗證</p>
 
 ---
 
